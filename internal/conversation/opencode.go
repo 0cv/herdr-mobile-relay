@@ -172,7 +172,7 @@ func (r *openCodeReader) queryContext(ctx context.Context, database, sessionID, 
 		// Upgraded store: OpenCode migrates sessions lazily, so a session
 		// with 2.x turns is read from the 2.x tables and any other session
 		// from the 1.x tables.
-		rows, hasMore, code = r.queryV2(ctx, database, sessionID, before, limit)
+		rows, hasMore, code = r.queryV2(ctx, database, sessionID, before, limit, layout.parts)
 		if code != "" {
 			return nil, false, code
 		}
@@ -187,7 +187,7 @@ func (r *openCodeReader) queryContext(ctx context.Context, database, sessionID, 
 			rows, hasMore = v1Rows, v1More
 		}
 	case layout.v2:
-		rows, hasMore, code = r.queryV2(ctx, database, sessionID, before, limit)
+		rows, hasMore, code = r.queryV2(ctx, database, sessionID, before, limit, layout.parts)
 	default:
 		rows, hasMore, code = r.queryV1(ctx, database, sessionID, before, limit)
 	}
@@ -206,6 +206,10 @@ func (r *openCodeReader) queryContext(ctx context.Context, database, sessionID, 
 type openCodeLayout struct {
 	v1 bool
 	v2 bool
+	// parts is true when session_part holds the turn bodies. OpenCode 2.x keeps
+	// the message row's own content array empty once a session has been through
+	// that table, so a reader that ignores it reports finished turns as empty.
+	parts bool
 }
 
 type openCodeLayoutEntry struct {
@@ -225,7 +229,7 @@ func (r *openCodeReader) layoutContext(ctx context.Context, database string, sta
 	queryCtx, cancel := context.WithTimeout(ctx, openCodeQueryTimeout)
 	defer cancel()
 	raw, code := runSQLiteJSON(queryCtx, r.executor, database,
-		`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session','message','part','session_v2','session_message');`,
+		`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session','message','part','session_v2','session_message','session_part');`,
 		maxOpenCodeOutput)
 	if code != "" {
 		return openCodeLayout{}, code
@@ -241,8 +245,9 @@ func (r *openCodeReader) layoutContext(ctx context.Context, database string, sta
 		present[table.Name] = true
 	}
 	layout := openCodeLayout{
-		v1: present["session"] && present["message"] && present["part"],
-		v2: present["session_v2"] && present["session_message"],
+		v1:    present["session"] && present["message"] && present["part"],
+		v2:    present["session_v2"] && present["session_message"],
+		parts: present["session_part"],
 	}
 	if !layout.v1 && !layout.v2 {
 		return openCodeLayout{}, "query_failed"
@@ -296,7 +301,15 @@ func (r *openCodeReader) queryV1(ctx context.Context, database, sessionID, befor
 // queryV2 reads the OpenCode 2.x tables. Only user and assistant turns are
 // selected in SQL before LIMIT, so hidden turn types do not use page slots.
 // Turn order is session_message.seq.
-func (r *openCodeReader) queryV2(ctx context.Context, database, sessionID, before string, limit int) ([]openCodeRow, bool, string) {
+//
+// A turn's body lives in session_part: the message row carries metadata and an
+// empty content array once the session has been through that table, while each
+// text, reasoning and tool block is a part row of its own. Reading only the
+// message row reports those turns as empty, which is why a finished answer can
+// be missing from the history. A store written before the part table existed
+// has no such rows, so the join is used only when the table is there and the
+// message's own content array remains the fallback.
+func (r *openCodeReader) queryV2(ctx context.Context, database, sessionID, before string, limit int, hasParts bool) ([]openCodeRow, bool, string) {
 	const visible = `type IN ('user','assistant')`
 	sessionHex := hex.EncodeToString([]byte(sessionID))
 	cursorCTE := `cursor AS (SELECT NULL AS seq WHERE 0)`
@@ -313,6 +326,14 @@ func (r *openCodeReader) queryV2(ctx context.Context, database, sessionID, befor
 		cursorFilter = ` AND EXISTS(SELECT 1 FROM cursor) AND m.seq < (SELECT seq FROM cursor)`
 		cursorFound = "EXISTS(SELECT 1 FROM cursor)"
 	}
+	partColumns := `'null' AS part_data,`
+	partJoin := ""
+	order := `ORDER BY sm.seq DESC;`
+	if hasParts {
+		partColumns = `COALESCE(sp.data,'null') AS part_data,`
+		partJoin = `LEFT JOIN session_part AS sp ON sp.message_id=sm.id AND sp.session_id=s.id `
+		order = `ORDER BY sm.seq DESC,sp.ordinal ASC;`
+	}
 	query := fmt.Sprintf(
 		`WITH %s,selected AS (`+
 			`SELECT m.id,m.type,m.seq,m.time_created,m.data FROM session_message AS m `+
@@ -321,9 +342,11 @@ func (r *openCodeReader) queryV2(ctx context.Context, database, sessionID, befor
 			`COALESCE(s.time_updated,0) AS time_updated,COALESCE(s.agent,'') AS agent,`+
 			`COALESCE(sm.id,'') AS message_id,COALESCE(sm.type,'') AS message_type,COALESCE(sm.time_created,0) AS time_created,`+
 			`COALESCE(sm.data,'null') AS message_data,`+
+			partColumns+
 			`EXISTS(SELECT 1 FROM session_message WHERE session_id=s.id) AS has_messages,%s AS cursor_found `+
 			`FROM session_v2 AS s LEFT JOIN selected AS sm ON 1=1 `+
-			`WHERE s.id=CAST(X'%s' AS TEXT) ORDER BY sm.seq DESC;`,
+			partJoin+
+			`WHERE s.id=CAST(X'%s' AS TEXT) `+order,
 		cursorCTE,
 		sessionHex,
 		visible,
@@ -528,8 +551,17 @@ func parseOpenCodeRows(rows []openCodeRow) ([]Entry, bool) {
 
 // parseOpenCodeV2Rows maps OpenCode 2.x session_message rows (one per turn) to
 // entries. The role is the row type; assistant parts live in data.content.
+// parseOpenCodeV2Rows maps OpenCode 2.x rows to entries.
+//
+// A turn is one session_message row, and its body is the set of session_part
+// rows that belong to it: one per text block, reasoning block and tool call.
+// The message row itself carries only metadata once a session has been through
+// the part table, so a turn read from the message alone looks empty even when
+// the session is full. Rows arrive grouped by turn, in turn order, with parts in
+// ordinal order, so the parts of one turn merge into a single entry.
 func parseOpenCodeV2Rows(rows []openCodeRow) ([]Entry, bool) {
 	entries := make([]Entry, 0, len(rows))
+	index := make(map[string]int, len(rows))
 	corrupt := false
 	for _, row := range rows {
 		if row.MessageID == "" {
@@ -551,21 +583,43 @@ func parseOpenCodeV2Rows(rows []openCodeRow) ([]Entry, bool) {
 			corrupt = true
 			continue
 		}
-		entry := Entry{ID: row.MessageID, Role: row.MessageType}
-		if row.Created > 0 {
-			entry.Timestamp = time.UnixMilli(row.Created).UTC().Format(time.RFC3339Nano)
-		}
-		if row.MessageType == "user" {
-			entry.Text = sanitizeText(data.Text)
-		} else if itemCorrupt := parseOpenCodeV2Content(&entry, data.Content); itemCorrupt {
-			corrupt = true
-		}
-		entry.Text, entry.Truncated = clampText(entry.Text, maxEntryBytes)
-		if entry.Text != "" || len(entry.Tools) > 0 {
+		at, seen := index[row.MessageID]
+		if !seen {
+			entry := Entry{ID: row.MessageID, Role: row.MessageType}
+			if row.Created > 0 {
+				entry.Timestamp = time.UnixMilli(row.Created).UTC().Format(time.RFC3339Nano)
+			}
+			if row.MessageType == "user" {
+				entry.Text = sanitizeText(data.Text)
+			}
+			at = len(entries)
+			index[row.MessageID] = at
 			entries = append(entries, entry)
 		}
+		entry := &entries[at]
+		if row.PartData != "" && row.PartData != "null" {
+			if itemCorrupt := parseOpenCodeV2Content(entry, []json.RawMessage{json.RawMessage(row.PartData)}); itemCorrupt {
+				corrupt = true
+			}
+			continue
+		}
+		// A store written before the part table keeps the blocks in the message's
+		// own content array.
+		if row.MessageType == "assistant" && len(data.Content) > 0 {
+			if itemCorrupt := parseOpenCodeV2Content(entry, data.Content); itemCorrupt {
+				corrupt = true
+			}
+		}
 	}
-	return entries, corrupt
+
+	kept := entries[:0]
+	for _, entry := range entries {
+		entry.Text, entry.Truncated = clampText(entry.Text, maxEntryBytes)
+		if entry.Text != "" || len(entry.Tools) > 0 {
+			kept = append(kept, entry)
+		}
+	}
+	return kept, corrupt
 }
 
 func parseOpenCodeV2Content(entry *Entry, items []json.RawMessage) bool {
