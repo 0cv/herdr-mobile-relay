@@ -36,6 +36,9 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Conversation and Full history show answers from OpenCode 2.4 and later,
+  which keeps them in a separate table the relay did not read. Before, only
+  your prompts appeared.
 - Home no longer shows Pi session file paths in agent rows.
 - The terminal key row keeps open key menus usable when the screen gets narrow and Keyboard moves to the edge.
 - With an updated relay, opening Conversation or Terminal as a reader no longer
