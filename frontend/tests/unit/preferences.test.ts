@@ -3,12 +3,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   HOME_LAYOUT_KEY,
   INTERFACE_SIZE_KEY,
+  RECENT_SLASH_COMMANDS_KEY,
   TERMINAL_HEIGHT_LEASE_KEY,
   TERMINAL_HISTORY_KEY,
+  TERMINAL_KEY_ROW_KEY,
   TERMINAL_REFRESH_KEY,
   TERMINAL_WAKE_LOCK_KEY,
   THEME_KEY,
 } from '$lib/config';
+import { defaultKeyRow } from '$lib/terminal-key-row';
 
 type Preferences = typeof import('$lib/preferences');
 
@@ -46,6 +49,52 @@ it.each([null, 'invalid', ''])('loads defaults for missing or invalid preference
     theme: 'nord', interfaceSize: 'compact', historyLines: 1_000, refreshInterval: 250,
     homeLayout: 'mixed', heightLease: false, wakeLock: false,
   });
+});
+
+it.each([
+  null, 'invalid', '[]', 'null', '{"codex":"/review"}', '{"codex":["/review focus"]}',
+  '{"codex":["/review","/review"]}', '{"codex":[4]}', '{"not-an-agent":["/review"]}',
+  JSON.stringify({ codex: Array.from({ length: 11 }, (_, i) => `/command-${i}`) }),
+  JSON.stringify({ codex: ['/' + 'a'.repeat(121)] }),
+])('starts with no recent commands for missing or malformed storage: %s', async (stored) => {
+  if (stored !== null) localStorage.setItem(RECENT_SLASH_COMMANDS_KEY, stored);
+  const { readRecentSlashCommands } = await import('$lib/preferences');
+  expect(readRecentSlashCommands()).toEqual({});
+});
+
+it('stores up to ten distinct commands per canonical kind, newest first', async () => {
+  const { readRecentSlashCommands, recordRecentSlashCommand } = await import('$lib/preferences');
+  for (let i = 0; i < 11; i++) recordRecentSlashCommand('Codex', `/command-${i}`);
+  recordRecentSlashCommand('OpenAI Codex', '/command-3');
+  recordRecentSlashCommand('Claude Code', '/command-3');
+  recordRecentSlashCommand('unknown', '/review');
+
+  const expected = {
+    codex: [3, 10, 9, 8, 7, 6, 5, 4, 2, 1].map((i) => `/command-${i}`),
+    claude: ['/command-3'],
+  };
+  expect(JSON.parse(localStorage.getItem(RECENT_SLASH_COMMANDS_KEY)!)).toEqual(expected);
+  expect(readRecentSlashCommands()).toEqual(expected);
+});
+
+it('merges the latest storage before a write', async () => {
+  const { readRecentSlashCommands, recordRecentSlashCommand } = await import('$lib/preferences');
+  expect(readRecentSlashCommands()).toEqual({});
+  localStorage.setItem(RECENT_SLASH_COMMANDS_KEY, JSON.stringify({ codex: ['/review'] }));
+  recordRecentSlashCommand('Claude Code', '/help');
+  expect(readRecentSlashCommands()).toEqual({ codex: ['/review'], claude: ['/help'] });
+});
+
+it('ignores inaccessible recent-command storage', async () => {
+  const getItem = localStorage.getItem.bind(localStorage);
+  vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+    if (key === RECENT_SLASH_COMMANDS_KEY) throw new Error('unreadable');
+    return getItem(key);
+  });
+  const { readRecentSlashCommands, recordRecentSlashCommand } = await import('$lib/preferences');
+  expect(readRecentSlashCommands()).toEqual({});
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+  expect(() => recordRecentSlashCommand('codex', '/review')).not.toThrow();
 });
 
 it('persists choices, applies appearance changes and reloads the saved values', async () => {
@@ -97,4 +146,45 @@ it('keeps server visibility choices in memory when storage is unavailable', asyn
   expect(get(preferences.hiddenServers)).toEqual(['relay-1']);
   preferences.pruneHiddenServers(['relay-2']);
   expect(get(preferences.hiddenServers)).toEqual([]);
+});
+
+it.each([null, '{', 'null', '"Tab"', '["Tab","Tab"]', '["Tab","unknown"]'])(
+  'uses the default key row for missing or invalid data: %s', async (stored) => {
+    if (stored !== null) localStorage.setItem(TERMINAL_KEY_ROW_KEY, stored);
+    expect(get((await import('$lib/preferences')).terminalKeyRow)).toEqual(defaultKeyRow);
+  },
+);
+
+it.each([{ row: [] }, { row: ['ctrl+c', 'Tab'] }])('reloads the saved key row $row and removes it when reset', async ({ row }) => {
+  const original = await import('$lib/preferences');
+  original.setTerminalKeyRow(row);
+  expect(get(original.terminalKeyRow)).toEqual(row);
+  expect(localStorage.getItem(TERMINAL_KEY_ROW_KEY)).toBe(JSON.stringify(row));
+  vi.resetModules();
+  const reloaded = await import('$lib/preferences');
+  expect(get(reloaded.terminalKeyRow)).toEqual(row);
+  reloaded.setTerminalKeyRow(defaultKeyRow);
+  expect(get(reloaded.terminalKeyRow)).toEqual(defaultKeyRow);
+  expect(localStorage.getItem(TERMINAL_KEY_ROW_KEY)).toBeNull();
+});
+
+it('does not publish a key row if validation or storage fails', async () => {
+  const read = localStorage.getItem.bind(localStorage);
+  vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+    if (key === TERMINAL_KEY_ROW_KEY) throw new Error('blocked');
+    return read(key);
+  });
+  const { setTerminalKeyRow, terminalKeyRow } = await import('$lib/preferences');
+  expect(get(terminalKeyRow)).toEqual(defaultKeyRow);
+  expect(() => setTerminalKeyRow(['unknown'])).toThrow();
+  expect(get(terminalKeyRow)).toEqual(defaultKeyRow);
+
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+  expect(() => setTerminalKeyRow([])).toThrow('blocked');
+  expect(get(terminalKeyRow)).toEqual(defaultKeyRow);
+  vi.mocked(localStorage.setItem).mockRestore();
+  setTerminalKeyRow(['ctrl+c']);
+  vi.spyOn(localStorage, 'removeItem').mockImplementation(() => { throw new Error('blocked'); });
+  expect(() => setTerminalKeyRow(defaultKeyRow)).toThrow('blocked');
+  expect(get(terminalKeyRow)).toEqual(['ctrl+c']);
 });

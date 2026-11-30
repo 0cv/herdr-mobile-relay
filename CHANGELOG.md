@@ -5,6 +5,46 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-30
+
+### Added
+
+- Home shows how long each agent has been waiting or working, and how long ago
+  a new result arrived. A relay must run 0.28.0 or later for its agents to show
+  these times.
+- Choose, reorder and remove terminal keys in **Manage agent → Edit key row**,
+  including one-tap Ctrl+C and other Ctrl+letter keys, Shift+Tab and single
+  arrow keys. The choice applies to every terminal on that device.
+- While Claude Code, Codex, Pi, Oh My Pi or OpenCode is working, the prompt
+  field shows **Adds to task**: these agents add a prompt sent mid-task to the
+  task they are running instead of keeping it for later.
+- Search Settings by label without leaving the page.
+
+### Changed
+
+- Home rows show the pane name, a status word (Needs input, Working, New
+  result, Idle) and a status shape, so states can be told apart without colour.
+  Workspace cards count new results. Search by the pane name to see its path.
+- Agent pages keep Back, the Terminal/Conversation switch and workspace
+  inspection in the header; other actions move to **More**. When another agent
+  needs input, More says **Next blocked** instead of adding a row below
+  Terminal, which leaves more room for output. Photos and files share one
+  **Attach** button.
+- Agent replies sit directly on the page, and code in conversations, workspace
+  files and diffs is coloured for JavaScript, TypeScript, Go, Python, JSON and
+  Bash. Copied text is unchanged.
+- The `/` suggestions list the commands you used recently for that kind of
+  agent first.
+
+### Fixed
+
+- Conversation and Full history show answers from OpenCode 2.4 and later.
+  Before, only your prompts appeared (#264).
+- Opening Conversation or Terminal on a read-only device no longer clears a new
+  result for other devices. Controllers still clear it by opening the agent.
+- Agent rows, the side rail, agent search and Activity no longer show Pi
+  session file paths as labels.
+
 ## [0.27.0] - 2026-11-23
 
 ### Added
@@ -2121,7 +2161,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.25.1...v0.26.0

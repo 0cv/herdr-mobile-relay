@@ -7,6 +7,7 @@ export const THEME_KEY = 'herdr_theme';
 // Keep the existing key so stored terminal-size preferences migrate into the
 // whole-interface size without resetting users.
 export const INTERFACE_SIZE_KEY = 'herdr_terminal_font_size';
+export const TERMINAL_KEY_ROW_KEY = 'herdr_terminal_key_row';
 export const TERMINAL_HISTORY_KEY = 'herdr_terminal_history_lines';
 export const TERMINAL_REFRESH_KEY = 'herdr_terminal_refresh_ms';
 export const TERMINAL_RESIZE_SESSION_KEY = 'herdr_terminal_resize_session';
@@ -21,6 +22,7 @@ export const PUSH_VAPID_KEY_PREFIX = 'herdr_push_vapid_key_';
 export const DEFAULT_AGENT_VIEW_KEY = 'herdr_default_agent_view';
 export const PANE_AGENT_VIEW_OVERRIDES_KEY = 'herdr_pane_agent_view_overrides';
 export const HIDDEN_SERVERS_KEY = 'herdr_hidden_servers';
+export const RECENT_SLASH_COMMANDS_KEY = 'herdr_recent_slash_commands';
 
 export const APP_PROTOCOL_VERSION = __APP_PROTOCOL_VERSION__;
 export const APP_VERSION = __APP_VERSION__;

@@ -63,7 +63,7 @@ app and a connected relay.
 
 | Agents |
 | --- |
-| <img src="../images/home.jpeg" alt="Atlas and Birch workspaces, including the fix/one worktree, below a pinned test approval and rollout question" width="392"> |
+| <img src="../images/home.jpeg" alt="Pinned test approval and rollout question above the Project workspace, with a check for Fixture checks and an open ring for idle Release notes" width="392"> |
 
 | Plan Questions | In-app Notification Settings |
 | --- | --- |
@@ -71,7 +71,7 @@ app and a connected relay.
 
 | Git Inspection | Native Conversations |
 | --- | --- |
-| <img src="../images/git-history.jpeg" alt="Workspace Changes tab listing two files and showing three groups of additions and removals in the release notes diff" width="392"> | <img src="../images/conversations.jpeg" alt="Full history showing three exchanges about the search rollout, with completed Read, Edit, and Bash steps" width="392"> |
+| <img src="../images/git-history.jpeg" alt="Workspace Changes tab listing three files and showing additions and removals in the release notes diff" width="392"> | <img src="../images/conversations.jpeg" alt="Full history showing agent replies on the page, a coloured TypeScript example, and individual tool cards" width="392"> |
 
 | Terminal | Read Aloud |
 | --- | --- |
@@ -96,7 +96,24 @@ press Escape to close the model picker. Relay commands are serialized per pane,
 but desktop typing is not locked: avoid typing there during delivery. Fresh
 reads detect observed interference, not an atomic guarantee against it.
 
+## App controls
+
+On Home, **Start agent** (when available) and **Settings** stay next to
+**More**. Open **More** for **Search all agents**, **Manage workspaces**, or
+**Activity history**. On Terminal and Conversation, the header keeps **Back**,
+the switch to the other view, and **Inspect workspace**. **More** has
+**Manage agent**, **Settings**, and the current view’s search and display
+tools. A badge on Settings, or on More when it contains Settings, marks an
+update notice. On other pages, use **Back** for the previous screen or
+**More** for another destination.
+
 ## Settings
+
+**Search settings** at the top of the page filters the controls by their
+labels, not their values. For example, type “lease terminal” to find
+**Lease Terminal Height**. Clear the field to see every setting again. The
+search stays on this page: it is not saved or sent anywhere. Settings keeps
+this phone’s preferences alongside controls for each connected computer.
 
 **Pi Integration** is a computer-side setting for each relay, not a phone
 preference. It defaults to off. Paired controllers can enable it for all known
@@ -196,23 +213,45 @@ this link from another app takes you to that agent.
 
 ## Workspace navigation and inspection
 
-The home screen keeps agents that need input visible at the top. By default,
-each workspace below them appears once — mixed — with a dot for its most
-notable session: done, then working, then idle. The **Home Workspaces**
-setting can separate them into Done, Working, and Idle sections instead; both
-layouts retain the workspace and tab hierarchy. On a phone, tap the
-magnifying-glass button to search projects, workspaces, paths, tabs, sessions,
-agents, hosts, and relays.
-At 900 CSS pixels and wider, an agent rail keeps those workspace groups beside
-the open terminal.
+The home screen pins agents that need input or inspection at the top. Each
+row names its pane (or uses the project name if the pane is unnamed) and
+shows its state in words as well as a shape:
 
-A workspace card names its computer on the first line, beside the workspace
-label, and gives the second line to the workspace directory. Agent rows inside
-the card, including those nested in a linked worktree, show their own working
-directory rather than repeating that computer name. A directory inside the
-computer's home directory is written `~/code/app`, matching how the relay's
-directory browser labels it; every other directory is written in full. An
-agent that reports no directory keeps its name on that line.
+| Mark | What it means |
+| --- | --- |
+| Solid square | **Needs input** — check the question or approval. |
+| Upright triangle | **Needs inspection** — open the agent to see what is blocking it. |
+| Right-facing chevron | **Working** — the agent is still running. |
+| Check | **New result** — the relay has a result waiting to be opened; the check doesn't mean the task succeeded. |
+| Open ring | **Idle** — the agent is not working and has no new result. |
+| Dash | **Status unknown** — the relay hasn't reported a recognised state. |
+
+The row shows the waiting question or command when available. With an updated
+relay, **Needs input**, **Needs inspection**, and **Working** show how long
+the relay has seen the agent in that state. **New result** shows how long ago
+the relay saw the completion. The clock is hidden if the relay didn't see the
+state begin. **Idle** keeps **last active**, the age of the last activity the
+relay reported.
+
+**Mixed**, the default Home Workspaces layout, shows each workspace once and
+marks its most notable session: new result, then working, then idle. **By State**
+keeps the existing Done, Working, and Idle sections. Both layouts keep the
+workspace and tab hierarchy. A workspace's **new result** count includes its
+linked worktrees, even while collapsed, and follows the server filter. A
+controller opening a result clears the mark for everyone connected to that
+relay. With an updated relay, readers can open Conversation or Terminal without
+clearing the mark for anyone. If you update only the phone app, an older relay
+can still clear the mark when a reader views the pane.
+
+The workspace card keeps its directory (shown as `~/…` if it's inside the
+computer's home directory). To find an agent's exact working directory, open
+**More → Search all agents** and type the pane name you see on Home. The full
+path appears in the search result without opening the agent or needing
+workspace inspection. At 900 CSS pixels and wider, the rail keeps workspace groups and
+status marks beside the terminal.
+
+The new labels, shapes and counts work with both Herdr TUI and herdr-core
+relays without a relay update.
 
 When the relay advertises tab ordering, press and hold an agent card until its
 tab lifts, then drag to reorder the tab in Herdr; a plain tap still opens the
@@ -227,7 +266,7 @@ being inferred from active agents. A workspace therefore remains visible when
 it contains only a shell or no running agent; the phone does not expose that
 shell as a generic terminal.
 
-Open **Workspaces** from the folder button in the header to:
+Open **More → Manage workspaces** to:
 
 - open **Create Workspace**, choose a directory and label in its dialog, then
   confirm a non-focusing workspace with the native initial tab;
@@ -338,7 +377,14 @@ horizontally. Read-only reader panes wrap desktop-width text to the phone width
 instead. Prompts, keys, approvals, uploads, terminal reading, and Conversation
 work the same in both layouts.
 
-**Resize Session** (Settings → Terminal, on by default, saved per device) lets
+Use **More → Find in terminal** to search the loaded output, or
+**More → Search all agents** to find a different pane. When another agent
+needs a response, **Next blocked** appears below the word **More**. The first
+action inside names that agent and computer. Readers can jump too: the jump
+does not mark anything read, answer the request, or use a pane that has taken
+the named agent’s place. The action is hidden during manual terminal input.
+
+**Resize Session** (in Settings, on by default, saved per device) lets
 a controller phone resize the shared terminal's width to fit itself while it has
 the pane open. A saved off choice stays off. Turn it off to avoid these costs:
 
@@ -392,8 +438,8 @@ In **Settings → Agents → Default View**, choose **Terminal** or
 **Conversation** for new agent openings. Conversation is the initial default
 when history is available, across all supported providers; a saved choice of
 Terminal still wins. In
-**Manage agent → Default View**, choose **Use default** or set a preference for
-that pane; the menu is available from both Terminal and Conversation. These
+**More → Manage agent → Default View**, choose **Use default** or set a
+preference for that pane. The menu is available from Terminal and Conversation. These
 preferences are stored only in this browser/app on this device and apply across
 its connected computers. A pane preference belongs to the pane, not its harness,
 and changing its session or name does not reset it. A new or replaced terminal
@@ -413,12 +459,23 @@ next newer window without losing the visible message anchor; repeat until the
 newest messages, then following resumes. No jump button is needed.
 **Conversation** keeps each user prompt and the latest agent answer from
 that exchange. Questions the agent asked (Claude Code AskUserQuestion) stay
-visible with the chosen answer. **Conversation** is the initial mode. **Full history** is an explicit
-preference that shows every recorded message with collapsible tool activity
-(agent questions stay expanded);
-the app remembers either mode on this device. Both use an escaped Markdown subset, search filters the
-currently displayed view, each fenced code block has its own copy control, and
-each message can copy its original Markdown.
+visible with the chosen answer. **Conversation** is the initial mode.
+**Full history** shows every recorded message with collapsible tool cards;
+agent questions stay expanded. The app remembers the mode on this device.
+The current mode appears beneath the agent name. Change it in **More** without
+leaving the pane. **More → Search loaded conversation** opens a filter for this
+view’s loaded history; **Close** or Escape clears it. Both modes use an escaped
+Markdown subset.
+
+In both modes, agent replies sit directly on the page and prompts keep their
+bubbles. Each message can copy its original Markdown and has one **Copy code**
+action if it contains finished code blocks. Saved, labelled code blocks, source
+files and supported diffs get local syntax colours for JavaScript, TypeScript,
+Go, Python, JSON and Bash. Code stays plain if the language is unknown, the
+preview is live, the block exceeds 16 KiB or 300 lines, or the colour script
+cannot load. Search marks take priority in conversation code blocks. Reading
+and copying work the same for readers and controllers on either relay, with no
+relay update required.
 
 In **Full history**, open an edit's tool card to see the recorded path and the
 requested added and removed lines. A write shows **Written content**: all
@@ -431,7 +488,12 @@ see the same cards as controllers on either relay; the cards do not apply edits.
 
 Conversation and Full history share the Terminal composer: multiline prompts,
 locally shared drafts, slash-command suggestions, photos/files and pasted images.
+Open **Attach** to choose **Attach photos** or **Attach files**.
 Slash suggestions fill the draft without sending it; Ctrl/Meta+Enter sends it.
+Matching commands you've successfully sent recently appear first for that kind
+of agent. Recent-command order is set when you open the list. This device
+remembers up to ten names from the agent's suggestions per kind, without their
+arguments.
 Both views prevent sending until an upload has finished inserting its references,
 and prevent uploads while a prompt is sending. Missing target identity disables
 attachments and sending with an explanation; upload errors remain visible even
@@ -450,6 +512,15 @@ keeps the normal composer without a duplicate textual activity footer; the
 header light indicates activity. Send-button busy state, actionable failures and
 pending or uncertain delivery warnings remain. Reader devices cannot use input,
 upload, hidden-value or response controls.
+
+While Claude Code, Codex, Pi, Oh My Pi or OpenCode is working, an empty prompt
+field shows **Adds to task** when the phone can send to that pane. The field's
+accessible description explains that Send adds the prompt to the agent's
+current task. After a successful send, the phone says the agent will read it
+during that task. The guidance is hidden while an attachment uploads and for
+slash commands such as `/new`, which keep the usual **Prompt sent.** confirmation.
+Other agents decide how to handle prompts sent while they work; the relay does
+not queue them.
 
 Visible Pi extension notices appear in both modes, including recent, older and
 live history. Only text from explicit `display:true` custom messages is shown;
@@ -638,11 +709,21 @@ The terminal controls send **Esc**, **Tab** (`⇥`), **Enter**, arrow keys, and
 once you update the relay. On the Herdr TUI relay, some full-screen programs may
 ignore **Home** and **End** without a modifier. **Shift** (`⇧`), **Ctrl** (`^`),
 and **Alt** can be combined, remain armed for repeated input, and apply to typed
-characters or any available terminal key — arm `^` and type `c` to interrupt.
+characters and ordinary terminal keys — arm `^` and type `c` to interrupt.
 A tapped key briefly flashes, armed modifiers stay highlighted, and screen
 readers announce the exact chord that was sent; a failed send shows a
 notification. Toggle the modifiers off or
 move focus to the composer to disarm them.
+
+Choose **More → Manage agent → Edit key row** to add, remove or move
+controls, or **Reset to default** to restore the original order. You can add
+individual arrow keys that use armed modifiers, or one-tap **Shift+Tab** and
+**Ctrl+letter** chords (A–Z except I and M) that ignore armed modifiers and
+leave them armed. **Save** applies to all terminals on this device, including
+question screens. Readers can edit the row without sending keys. No relay
+update is needed. In the demo, changes last until you reload or leave.
+If the keys don't fit, swipe the row sideways; **Keyboard** stays visible
+whenever it's offered.
 
 While the composer cannot send — the agent awaits an approval or question
 answer, or its pane needs inspection — the **Keyboard** button

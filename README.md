@@ -6,7 +6,7 @@ Control agents from the [Herdr](https://herdr.dev) TUI, herdr-app or herdr-core
 from your phone. Each Linux or macOS computer runs its own relay; the phone
 connects to them and merges every agent into one installable web app.
 
-**Current version:** [`0.27.0`](https://github.com/0cv/herdr-mobile-relay/releases/tag/v0.27.0) · [Changelog](CHANGELOG.md)
+**Current version:** [`0.28.0`](https://github.com/0cv/herdr-mobile-relay/releases/tag/v0.28.0) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > Native Windows is not supported. WSL2 may work but is not tested.
@@ -100,8 +100,8 @@ Tested with herdr-core **0.1.18** and herdr-app **0.1.13** (also **0.1.12**).
 
 If you use the Herdr TUI, the setup menu above sets up the TUI relay, the core
 relay, or both, and each QR says which computer it adds. Without the TUI,
-download `install.sh` from this repository at tag `v0.27.0` and run
-`sh install.sh 0.27.0`; it downloads and verifies the release bundle and prints
+download `install.sh` from this repository at tag `v0.28.0` and run
+`sh install.sh 0.28.0`; it downloads and verifies the release bundle and prints
 the command that opens the same menu. Core pairs over Tailscale or Cloudflare;
 see the [core guide](docs/herdr-core.md).
 
@@ -112,21 +112,25 @@ data and scripted replies. No setup required.
 
 | Agents | Terminal | Pairing |
 | --- | --- | --- |
-| <img src="images/home.jpeg" alt="Atlas and Birch workspaces, including the fix/one worktree, below a pinned test approval and rollout question" width="260"> | <img src="images/terminal.jpeg" alt="OpenCode terminal showing sample file reads and test results above the prompt and terminal keys" width="260"> | <img src="images/devices-qr.jpeg" alt="Reader invitation preview with a QR code labelled Herdr demo, not a setup link" width="260"> |
+| <img src="images/home.jpeg" alt="Pinned test approval and rollout question above the Project workspace, with a check for Fixture checks and an open ring for idle Release notes" width="260"> | <img src="images/terminal.jpeg" alt="OpenCode terminal showing sample file reads and test results above the prompt and terminal keys" width="260"> | <img src="images/devices-qr.jpeg" alt="Reader invitation preview with a QR code labelled Herdr demo, not a setup link" width="260"> |
 
 - Monitor and control agents across several computers, grouped by status and
-  Herdr workspace, with agents that need input pinned on top.
+  Herdr workspace. Agents needing input are pinned on top, and new results
+  are labelled and counted separately from idle agents.
 - Answer approvals and structured plan questions from Codex, Claude Code,
   Hermes, Qoder, OpenCode, Oh My Pi, and Pi.
 - Send prompts, terminal keys, and slash commands, including discovered Cursor
   commands and skills; attach screenshots, photos, and documents in cancellable
-  batches. Optionally discover live Pi extension commands, skills, and templates
-  by enabling **Settings → Pi Integration** for that computer, then reloading Pi
+  batches under **Attach**. Optionally discover live Pi extension commands,
+  skills, and templates by finding **Pi Integration** in Settings for that
+  computer, then reloading Pi
   ([CLI alternative](docs/slash-command-discovery.md#pi-runtime-commands)).
 - Read and search native conversations for agents with a native history reader,
   including Hermes, OpenCode, Antigravity CLI, Grok, Oh My OpenCode plans and native Kimi Code journals.
   Kimi imports and human-engine-only histories use the Terminal fallback. Inspect workspace files, images, and Git diffs read-only.
 - Manage workspaces and Git worktrees; start, rename, clear, and stop agents.
+  Find workspace management, agent actions and search under **More**.
+  **Search settings** filters the Settings page by label.
 - Have the relay read responses aloud, even with the screen off.
 - Pair every phone as its own named device — controller or read-only reader —
   each with its own notification rules, and revoke any of them.

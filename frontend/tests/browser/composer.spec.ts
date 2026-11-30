@@ -1,6 +1,108 @@
 import { expect, test } from '@playwright/test';
+import { chooseMore } from '../support/journey-chrome';
 import { APP_METADATA, emulateStandalone, saveDeviceCredential } from '../support/journey-device';
 import { boot, closeSocket, commands, composerTarget, connectFedora, fedora, handshake, lastCommand, openAgent, openSharedComposer, reply, replyToPaneRead, server, setAutoCommands, setConversationFixture, socketCount } from '../support/journey-relay';
+
+test('explains Send only for a verified working agent', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const codex = { ...composerTarget, project: 'Codex app', agent: 'codex', status: 'idle' };
+  const cursor = { pane_id: 'w1:p2', project: 'Cursor app', agent: 'cursor', status: 'working' };
+  const inventory = (status: string) => server(page, 0, { type: 'agents', agents: [{ ...codex, status }, cursor] });
+  const prompt = page.getByRole('combobox', { name: 'Prompt', exact: true });
+  const send = page.getByRole('button', { name: 'Send prompt', exact: true });
+  const toast = page.locator('.toast');
+  const defaultWording = async () => {
+    await expect(prompt).toHaveAttribute('placeholder', 'Type a reply…');
+    await expect(prompt).toHaveAccessibleDescription('');
+  };
+
+  await openAgent(page, codex);
+  await defaultWording();
+  await prompt.fill('Start the task');
+  await send.click();
+  await expect(toast).toHaveText('Prompt sent.');
+
+  await inventory('working');
+  const description = 'Codex is working. Send adds this to its current task.';
+  await expect(prompt).toHaveValue('');
+  await expect(prompt).toHaveAttribute('placeholder', 'Adds to task');
+  await expect(prompt).toHaveAccessibleDescription(description);
+  await setAutoCommands(page, false);
+  await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'pending.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+  const upload = await lastCommand(page, 'upload_begin');
+  await defaultWording();
+  await prompt.fill('Wait for the upload');
+  await expect(send).toBeDisabled();
+  await server(page, 0, { type: 'upload_begin_result', request_id: upload.request_id, error: { code: 'attachment_upload_expired' } });
+  await expect(prompt).toHaveAccessibleDescription(description);
+
+  await setAutoCommands(page, true);
+  await prompt.fill('/new');
+  await defaultWording();
+  await send.click();
+  await expect(prompt).toHaveValue('');
+  await expect(toast).toHaveText('Prompt sent.');
+  expect(await lastCommand(page, 'submit_prompt')).toMatchObject({ pane_id: 'w1:p1', text: '/new' });
+
+  await setAutoCommands(page, false);
+  await prompt.fill('// TODO: handle EOF');
+  await expect(prompt).toHaveAccessibleDescription(description);
+  await send.click();
+  const sent = await lastCommand(page, 'submit_prompt');
+  expect(sent).toMatchObject({ pane_id: 'w1:p1', text: '// TODO: handle EOF' });
+  await inventory('idle');
+  await defaultWording();
+  await reply(page, sent, {}, { phase: 'confirmed' });
+  await expect(toast).toHaveText('Sent. Codex will read it during its current task.');
+
+  await setAutoCommands(page, true);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Open Cursor app on Fedora' }).click();
+  await defaultWording();
+  await prompt.fill('A follow-up');
+  await send.click();
+  await expect(toast).toHaveText('Prompt sent.');
+});
+
+test('fits the busy-send hint on one line at 320 px with Large selected', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const prompt = await openSharedComposer(page, 'Conversation');
+  await chooseMore(page, /^Settings\b/);
+  await page.getByRole('group', { name: 'Interface Size' }).getByRole('button', { name: 'Large' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-interface-size', 'large');
+  expect(await page.evaluate(() => innerWidth)).toBe(320);
+
+  for (const view of ['Conversation', 'Terminal']) {
+    if (view === 'Terminal') {
+      await page.getByRole('button', { name: 'Terminal view', exact: true }).click();
+      await replyToPaneRead(page);
+    }
+    await expect(prompt).toHaveAttribute('placeholder', 'Type a reply…');
+    const idleHeight = await prompt.evaluate(element => element.clientHeight);
+    await server(page, 0, { ...composerTarget, type: 'agent_update', status: 'working' });
+    await expect(prompt).toHaveAttribute('placeholder', 'Adds to task');
+    await expect(prompt).toHaveValue('');
+    const { height, scrollHeight, availableWidth, textWidth } = await prompt.evaluate(async (element: HTMLTextAreaElement) => {
+      await document.fonts.ready;
+      const style = getComputedStyle(element);
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return {
+        height: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        availableWidth: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        textWidth: context.measureText(element.placeholder).width,
+      };
+    });
+    console.log(`${testInfo.project.name} ${view} placeholder: ${textWidth.toFixed(2)} / ${availableWidth.toFixed(2)} CSS px`);
+    expect(textWidth).toBeLessThanOrEqual(availableWidth);
+    expect({ height, scrollHeight }).toEqual({ height: idleHeight, scrollHeight: idleHeight });
+    await server(page, 0, { ...composerTarget, type: 'agent_update', status: 'idle' });
+    await expect(prompt).toHaveAttribute('placeholder', 'Type a reply…');
+  }
+});
 
 test('discovers slash commands per terminal and fills them before sending', async ({ page }) => {
   await connectFedora(page);
@@ -12,7 +114,7 @@ test('discovers slash commands per terminal and fills them before sending', asyn
     ],
   });
 
-  await page.getByRole('button', { name: 'Search all agents' }).click();
+  await chooseMore(page, 'Search all agents');
   const jump = page.getByRole('dialog', { name: 'Jump to agent' });
   await jump.getByRole('searchbox', { name: 'Search agents and workspaces' }).fill('Codex app');
   await jump.getByRole('button', { name: /Codex app/ }).click();
@@ -60,9 +162,10 @@ test('discovers slash commands per terminal and fills them before sending', asyn
   expect((await commands(page)).find((command) => command.type === 'submit_prompt')).toMatchObject({
     pane_id: 'w1:p1', text: '/plan Review the release',
   });
+  await expect(page.locator('.toast')).toHaveText('Prompt sent.');
 
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: 'Search all agents' }).click();
+  await chooseMore(page, 'Search all agents');
   await jump.getByRole('searchbox', { name: 'Search agents and workspaces' }).fill('Claude app');
   await jump.getByRole('button', { name: /Claude app/ }).click();
   const claudeComposer = page.getByRole('combobox', { name: 'Prompt' });
@@ -72,6 +175,79 @@ test('discovers slash commands per terminal and fills them before sending', asyn
   await expect(claudeComposer).toHaveValue('/help');
   expect((await commands(page)).filter((command) => command.type === 'list_slash_commands')).toHaveLength(2);
   expect((await commands(page)).filter((command) => command.type === 'submit_prompt')).toHaveLength(1);
+});
+
+test('keeps slash suggestions in order until reopened, even after a tab update or a send', async ({ page }) => {
+  await openAgent(page, { pane_id: 'w1:p1', project: 'Codex app', agent: 'codex', status: 'idle' });
+  await setAutoCommands(page, false);
+  const prompt = page.getByRole('combobox', { name: 'Prompt', exact: true });
+  const send = page.getByRole('button', { name: 'Send prompt', exact: true });
+  const stored = () => page.evaluate(() => localStorage.getItem('herdr_recent_slash_commands'));
+  await replyToPaneRead(page);
+  await expect(page.getByRole('log')).toContainText('Ready');
+  await prompt.fill('/review focus on auth');
+  await send.click();
+  const submitted = await lastCommand(page, 'submit_prompt');
+  expect(submitted).toMatchObject({ pane_id: 'w1:p1', text: '/review focus on auth' });
+  expect(submitted.target).not.toHaveProperty('agent_session_id');
+  expect(await stored()).toBeNull();
+
+  await prompt.fill('/');
+  const request = await lastCommand(page, 'list_slash_commands');
+  await reply(page, request, { commands: [
+    { command: '/help', source: 'builtin' },
+    { command: '/model', source: 'builtin' },
+    { command: '/review', source: 'builtin', argument_hint: '[prompt]' },
+  ] });
+  const options = page.getByRole('listbox', { name: 'Slash commands' }).getByRole('option');
+  const model = options.filter({ hasText: '/model' });
+  await expect(options.nth(0)).toContainText('/help');
+
+  await page.evaluate(() => {
+    const key = 'herdr_recent_slash_commands';
+    const newValue = JSON.stringify({ codex: ['/model'] });
+    localStorage.setItem(key, newValue);
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+  });
+  await prompt.fill('/mo');
+  await expect(options).toHaveCount(1);
+  await prompt.fill('/');
+  await expect(options.nth(0)).toContainText('/help');
+
+  await prompt.press('ArrowDown');
+  await expect(model).toHaveAttribute('aria-selected', 'true');
+  await expect(prompt).toHaveAttribute('aria-activedescendant', 'slash-command-option-1');
+
+  await reply(page, submitted, {}, { phase: 'confirmed' });
+  await expect(page.locator('.toast')).toHaveText('Prompt sent.');
+  expect(JSON.parse((await stored())!)).toEqual({ codex: ['/review', '/model'] });
+  await expect(options.nth(0)).toContainText('/help');
+  await expect(model).toHaveAttribute('aria-selected', 'true');
+  await expect(prompt).toHaveAttribute('aria-activedescendant', 'slash-command-option-1');
+  await prompt.press('Enter');
+  await expect(prompt).toHaveValue('/model');
+
+  await prompt.fill('/');
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(prompt).toHaveAttribute('aria-activedescendant', 'slash-command-option-0');
+  await prompt.press('Enter');
+  await expect(prompt).toHaveValue('/review ');
+  await expect(prompt).toBeEditable();
+  expect((await commands(page)).filter((command) => command.type === 'submit_prompt')).toHaveLength(1);
+});
+
+test('does not remember a sent slash token absent from the catalogue', async ({ page }) => {
+  await openAgent(page, { ...composerTarget, project: 'Codex app', agent: 'codex', status: 'idle' });
+  const prompt = page.getByRole('combobox', { name: 'Prompt', exact: true });
+  await replyToPaneRead(page);
+  await expect(page.getByRole('log')).toContainText('Ready');
+  await prompt.fill('/');
+  await expect(page.getByRole('option', { name: /\/help/ })).toBeVisible();
+  await prompt.fill('/Secret123');
+  await page.getByRole('button', { name: 'Send prompt', exact: true }).click();
+  expect(await lastCommand(page, 'submit_prompt')).toMatchObject({ text: '/Secret123' });
+  await expect(page.locator('.toast')).toHaveText('Prompt sent.');
+  expect(await page.evaluate(() => localStorage.getItem('herdr_recent_slash_commands'))).toBeNull();
 });
 
 test('keeps a large slash catalog responsive in the installed PWA', async ({ page }) => {
@@ -131,14 +307,14 @@ test('scales and expands the prompt composer for multiline text', async ({ page 
     return textarea.scrollHeight > textarea.clientHeight && getComputedStyle(textarea).overflowY === 'auto';
   })).toBe(true);
 
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await chooseMore(page, /^Settings\b/);
   const sizes = page.getByRole('group', { name: 'Interface Size' });
   await sizes.getByRole('button', { name: 'Regular' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await composer.fill('One line');
   const regularHeight = (await composer.boundingBox())!.height;
 
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await chooseMore(page, /^Settings\b/);
   await sizes.getByRole('button', { name: 'Large' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await composer.fill('One line');
@@ -372,7 +548,7 @@ for (const mode of ['Conversation', 'Full history']) {
     const prompt = await openSharedComposer(page, mode, true);
     await expect(prompt).toBeDisabled();
     await server(page, 0, { ...composerTarget, type: 'agent_update', status: 'working' });
-    for (const name of ['Attach photos', 'Attach files', 'Send prompt']) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+    for (const name of ['Attach', 'Send prompt']) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
     await prompt.evaluate(element => { (element as HTMLTextAreaElement).value = '/plan'; element.dispatchEvent(new Event('input', { bubbles: true })); });
     await prompt.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true });
     await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'reader.png', mimeType: 'image/png', buffer: Buffer.from('png') });
@@ -436,9 +612,9 @@ test('followup combined notices and Pi bridge stay fenced across paging, modes a
   await expect(page.getByText('Older generic notice', { exact: true })).toBeVisible();
   const updates = await lastCommand(page, 'get_conversation_updates');
   await reply(page, updates, { kind: 'batch', subscription_id: 'subscription', source_revision: 'followup:1', sequence: 1, state: 'live', capabilities: base.capabilities, remove: [], entries: [{ ...notice, id: 'pi:live', text: 'Live generic notice' }, { ...unrelated, id: 'pi:unrelated-live-user' }] });
-  await page.getByRole('button', { name: 'Full history', exact: true }).click();
+  await chooseMore(page, 'Full history');
   await expect(page.getByText('Live generic notice', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await chooseMore(page, 'Conversation');
   await expect(page.getByText('Live generic notice', { exact: true })).toBeVisible();
   await expect(page.getByText('Sent to Pi — not confirmed', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send prompt', exact: true })).toBeDisabled();
@@ -570,10 +746,10 @@ test('followup blocked Pi without a bridge points to Settings without fallback i
   await setConversationFixture(page, { entries: [{ id: 'setting-notice', role: 'assistant', kind: 'notice', text: 'Synthetic extension question', timestamp: '' }], total: 1 });
   await server(page, 0, { type: 'agents', agents: [{ ...composerTarget, agent_session_id: 'setting-pi', status: 'blocked', attention_kind: 'unknown', project: 'Setting Pi', agent: 'pi', conversation_history_available: true }] });
   await page.getByRole('button', { name: 'Open Setting Pi on Fedora', exact: true }).click();
-  await expect(page.getByText('For live Pi replies, enable Settings → Pi Integration, then /reload Pi.', { exact: true })).toBeVisible();
+  await expect(page.getByText('For live Pi replies, find Pi Integration in Settings and enable it, then /reload Pi.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Keyboard', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send prompt', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Terminal view', exact: true }).click();
-  await expect(page.getByText('For live Pi replies, enable Settings → Pi Integration, then /reload Pi.', { exact: true })).toBeVisible();
+  await expect(page.getByText('For live Pi replies, find Pi Integration in Settings and enable it, then /reload Pi.', { exact: true })).toBeVisible();
   expect((await commands(page)).filter(command => ['submit_prompt', 'send_pi_prompt_unconfirmed', 'send_keys', 'send_terminal_text'].includes(String(command.type)))).toHaveLength(0);
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { chooseMore, openConversationSearch, openMore } from '../support/journey-chrome';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -18,10 +19,13 @@ const release = JSON.parse(readFileSync(resolve(process.env.HERDR_WEB_ROOT || 'd
 };
 const demoLoader = '/assets/demo-loader.js';
 const demoScript = '/assets/demo.js';
+const demoSyntax = '/assets/demo-syntax.js';
+const sampleCode = 'const previewUrl = "/search?preview=1";';
 const demoAssets = new Map([
   ['/', 'document'],
   [demoLoader, 'script'],
   [demoScript, 'script'],
+  [demoSyntax, 'script'],
   ['/assets/demo.css', 'stylesheet'],
   ['/fonts/nerd-symbols-mono-v3.4.0.woff2', 'font'],
 ]);
@@ -31,6 +35,7 @@ async function watchDemo(page: Page, options: { block?: string; initialSearch?: 
   const storage: string[] = [];
   const permissions: string[] = [];
   const blocked: string[] = [];
+  const scripts: string[] = [];
   page.on('pageerror', (error) => unexpected.push(error.message));
   page.on('websocket', (socket) => unexpected.push(socket.url()));
   page.on('filechooser', () => unexpected.push('file chooser'));
@@ -49,6 +54,7 @@ async function watchDemo(page: Page, options: { block?: string; initialSearch?: 
       unexpected.push(`${request.method()} ${request.url()}`);
       return route.abort();
     }
+    if (type === 'script') scripts.push(url.pathname);
     if (url.pathname !== options.block) return route.continue();
     blocked.push(url.pathname);
     return route.abort();
@@ -107,7 +113,7 @@ async function watchDemo(page: Page, options: { block?: string; initialSearch?: 
       construct: () => unexpected('new Notification'),
     }) });
   }, options.simulatedPermission);
-  return { unexpected, storage, permissions, blocked };
+  return { unexpected, storage, permissions, blocked, scripts };
 }
 
 async function expectCleanDemoOrigin(page: Page) {
@@ -142,8 +148,27 @@ async function expectSampleHome(page: Page) {
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
 }
 
-async function openSettings(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+test('searches demo settings by their labels without leaving Settings', async ({ page }) => {
+  const observation = await watchDemo(page);
+  await page.goto(demoOrigin);
+  const settings = await openSettings(page);
+  const search = settings.getByRole('searchbox', { name: 'Search settings' });
+  await search.fill('defaultview');
+  await expect(settings.getByRole('group', { name: 'Default View' })).toBeVisible();
+  await expect(settings.getByRole('group', { name: 'Theme' })).toBeHidden();
+  await search.fill('Read Aloud language that is not offered');
+  await expect(settings.getByRole('status')).toHaveText('No settings match.');
+  await search.clear();
+  await expect(settings.getByRole('group', { name: 'Theme' })).toBeVisible();
+  await expect(page).toHaveURL(`${demoOrigin}/#settings`);
+  await back(page);
+  await expectSampleHome(page);
+  expect(observation.unexpected).toEqual([]);
+});
+
+async function openSettings(page: Page, fromAgent = false) {
+  if (fromAgent) await chooseMore(page, 'Settings');
+  else await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(`${demoOrigin}/#settings`);
   await expectDemoHeader(page);
   const settings = page.getByRole('main', { name: 'Settings' });
@@ -341,6 +366,39 @@ async function exerciseTerminal(page: Page) {
   await back(page);
 }
 
+test('renders the default terminal keys without Array.toSpliced', async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(Array.prototype, 'toSpliced'); });
+  await page.goto(demoOrigin);
+  await openDemoAgent(page, 'Fixture checks');
+  const row = page.locator('.term-keys');
+  await expect(row.getByRole('button', { name: 'Esc', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Enter', exact: true })).toBeVisible();
+});
+
+test('edits the key row and sends Ctrl+C on a sample controller', async ({ page }) => {
+  const observation = await watchDemo(page);
+  await page.goto(demoOrigin);
+  await openDemoAgent(page, 'Fixture checks');
+  await chooseMore(page, 'Manage agent');
+  const manage = page.getByRole('dialog', { name: 'Manage Agent' });
+  await manage.getByRole('button', { name: 'Edit key row' }).click();
+  await manage.getByRole('combobox', { name: 'Add a key' }).selectOption('ctrl-letter');
+  await manage.getByRole('combobox', { name: 'Letter' }).selectOption('C');
+  await manage.getByRole('button', { name: 'Add', exact: true }).click();
+  await manage.getByRole('button', { name: 'Save', exact: true }).click();
+  await manage.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const chord = page.locator('.term-keys').getByRole('button', { name: 'Ctrl+C', exact: true });
+  await chord.tap();
+  await expectTerminalExchange(page, 'Keys: ctrl+c', '^C · Sample step interrupted.');
+  await page.reload();
+  await openDemoAgent(page, 'Fixture checks');
+  await expect(page.locator('.term-keys').getByRole('button', { name: 'Esc', exact: true })).toBeVisible();
+  await expect(chord).toHaveCount(0);
+  await expectCleanDemoOrigin(page);
+  expect(observation.unexpected).toEqual([]);
+});
+
 test('git status agrees with the workspace inspector on a linked worktree', async ({ page }) => {
   const observation = await watchDemo(page);
   await page.goto(demoOrigin);
@@ -352,7 +410,7 @@ test('git status agrees with the workspace inspector on a linked worktree', asyn
   await expect(output(page).getByText('On branch main', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Inspect workspace' }).click();
   const workspace = page.getByRole('dialog', { name: 'Workspace', exact: true });
-  await workspace.getByRole('tab', { name: /^Changes\s*\(2\)$/ }).click();
+  await workspace.getByRole('tab', { name: /^Changes\s*\(3\)$/ }).click();
   await expect(workspace.getByTitle('Git branch')).toHaveText('fix/one');
   await expectCleanDemoOrigin(page);
   expect(observation.unexpected).toEqual([]);
@@ -361,7 +419,9 @@ test('git status agrees with the workspace inspector on a linked worktree', asyn
 async function openSampleConversation(page: Page, expectedEntries = 6) {
   await openDemoAgent(page, 'Release notes');
   await expect(page.getByRole('main', { name: 'Conversation' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Full history' })).toHaveAttribute('aria-pressed', 'true');
+  const more = await openMore(page);
+  await expect(more.getByRole('button', { name: 'Full history' })).toHaveAttribute('aria-pressed', 'true');
+  await more.getByRole('button', { name: 'Close', exact: true }).click();
   const history = page.getByRole('region', { name: 'Conversation with Release notes' });
   const entries = history.getByRole('article');
   await expect(entries).toHaveCount(expectedEntries);
@@ -371,7 +431,8 @@ async function openSampleConversation(page: Page, expectedEntries = 6) {
   await expect(history.getByText(/Let’s start with a preview group/)).toBeVisible();
   await expect(history.getByText(/I added the preview-first rollout note/)).toBeVisible();
   await expect(history.getByText(/preview flag and fallback checks passed/)).toBeVisible();
-  await expect(history.locator('pre code')).toHaveText('/search?preview=1');
+  await expect(history.locator('pre code')).toHaveText(sampleCode);
+  await expect(history.locator('pre code .syntax-keyword')).toHaveText('const');
   for (const [index, tool] of ['Read', 'Edit', 'Bash'].entries()) {
     await expect(entries.nth(index * 2 + 1).locator('summary')).toContainText(new RegExp(`${tool}.*completed`, 'i'));
   }
@@ -380,7 +441,7 @@ async function openSampleConversation(page: Page, expectedEntries = 6) {
 
 async function exerciseConversation(page: Page) {
   const history = await openSampleConversation(page);
-  const search = page.getByRole('searchbox', { name: 'Search loaded conversation' });
+  const search = await openConversationSearch(page);
   await expect(search).toHaveJSProperty('spellcheck', false);
   await search.fill('sample unmatched conversation phrase');
   await expect(page.getByText('No loaded turns match “sample unmatched conversation phrase”.', { exact: true })).toBeVisible();
@@ -427,8 +488,7 @@ async function exerciseConversation(page: Page) {
 }
 
 async function exerciseLaunch(page: Page) {
-  const header = page.getByRole('banner');
-  await header.getByRole('button', { name: 'Manage workspaces' }).click();
+  await chooseMore(page, 'Manage workspaces');
   const workspaces = page.getByRole('main', { name: 'Workspaces' });
   const rows = workspaces.getByRole('region', { name: 'Herdr workspaces' });
   const computer = workspaces.getByLabel('Computer', { exact: true });
@@ -459,7 +519,7 @@ async function exerciseLaunch(page: Page) {
   await back(page);
   await expect(page.getByRole('main', { name: 'Agents' })).toBeVisible();
 
-  await header.getByRole('button', { name: 'Start agent', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Start agent', exact: true }).click();
   await expect(page).toHaveURL(`${demoOrigin}/#launch`);
   await expect(launch.getByLabel('Computer', { exact: true }).getByRole('option')).toHaveText(['Atlas']);
   const profile = launch.getByLabel('Agent', { exact: true });
@@ -521,7 +581,7 @@ test('a launch without an initial task opens with a mostly filled terminal', asy
 
 async function exerciseInspector(page: Page) {
   await openSampleConversation(page, 10);
-  await page.getByRole('button', { name: 'Manage agent', exact: true }).click();
+  await chooseMore(page, 'Manage agent');
   const manage = page.getByRole('dialog', { name: 'Manage Agent' });
   await expect(manage.getByText(demoLabel, { exact: true })).toBeInViewport();
   await expect(manage.getByLabel('Default View')).toBeEnabled();
@@ -538,7 +598,10 @@ async function exerciseInspector(page: Page) {
   await expect(workspace.getByLabel('Contents of docs/release-notes.md')).toHaveValue(/Start with the search preview group/);
   await files.getByRole('button', { name: 'Results.svelte', exact: true }).click();
   await expect(workspace.getByLabel('Contents of src/search/Results.svelte')).toHaveValue(/searchBox\?\.focus\(\)/);
-  const changes = workspace.getByRole('tab', { name: /^Changes\s*\(2\)$/ });
+  await files.getByRole('button', { name: 'search.test.ts', exact: true }).click();
+  await expect(workspace.getByRole('textbox', { name: 'Contents of tests/search.test.ts' })).toHaveValue(/const preview = "\/search\?preview=1"/);
+  await expect(workspace.locator('.workspace-code-mirror .syntax-string')).not.toHaveCount(0);
+  const changes = workspace.getByRole('tab', { name: /^Changes\s*\(3\)$/ });
   await changes.click();
   await expect(changes).toHaveAttribute('aria-selected', 'true');
   for (const [path, hunks, removed, added] of [
@@ -553,6 +616,10 @@ async function exerciseInspector(page: Page) {
       await expect(row).toBeInViewport({ ratio: 1 });
     }
   }
+  await workspace.getByRole('button', { name: 'tests/search.test.ts Modified', exact: true }).click();
+  const codeDiff = workspace.getByLabel('Diff for tests/search.test.ts', { exact: true });
+  await expect(codeDiff.locator('.diff-addition .syntax-keyword')).toHaveText('const');
+  await expect(codeDiff.locator('.diff-deletion .syntax-string')).toHaveText('"/search"');
   await expect(workspace.getByRole('button', { name: /Copy|Download|Edit/ })).toHaveCount(0);
   await workspace.getByRole('button', { name: 'Close workspace inspector' }).click();
   await expect(workspace).toHaveCount(0);
@@ -696,6 +763,7 @@ for (const permission of ['granted', 'denied'] as const) {
     const observation = await watchDemo(demo, { simulatedPermission });
     await demo.goto(demoOrigin);
     await expectSampleHome(demo);
+    expect(observation.scripts).not.toContain(demoSyntax);
     await expect(demo).toHaveURL(`${demoOrigin}/`);
     const root = demo.locator('html');
     await expect(root).toHaveAttribute('data-theme', 'nord');
@@ -714,7 +782,7 @@ for (const permission of ['granted', 'denied'] as const) {
     await demo.getByRole('button', { name: 'Back', exact: true }).click();
     await expectSampleHome(demo);
 
-    await demo.getByRole('button', { name: 'Search all agents' }).click();
+    await chooseMore(demo, 'Search all agents');
     const dialog = demo.getByRole('dialog', { name: 'Jump to agent' });
     await expect(dialog.getByText(demoLabel, { exact: true })).toBeVisible();
     const search = dialog.getByRole('searchbox', { name: 'Search agents and workspaces' });
@@ -727,6 +795,7 @@ for (const permission of ['granted', 'denied'] as const) {
 
     await exerciseTerminal(demo);
     await exerciseConversation(demo);
+    expect(observation.scripts).toContain(demoSyntax);
     await exerciseInspector(demo);
     await exerciseLaunch(demo);
     await exerciseSettings(demo);
@@ -803,6 +872,86 @@ async function expectWaitingKeyFeedback(page: Page) {
   await expect(down).toBeInViewport({ ratio: 1 });
 }
 
+test('keeps the arrow menu open through the waiting key row width limit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const observation = await watchDemo(page);
+  await page.goto(demoOrigin);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '15px'; });
+  await page.getByRole('region', { name: 'Needs input' }).getByRole('button', { name: 'More…', exact: true }).click();
+
+  const row = page.locator('.term-keys');
+  const strip = row.locator('.key-strip');
+  const arrows = row.getByRole('button', { name: 'Arrow keys', exact: true });
+  const down = row.getByRole('group', { name: 'Navigation keys' }).getByRole('button', { name: 'Down', exact: true });
+  await expect(strip.getByRole('button', { name: 'Keyboard', exact: true })).toBeVisible();
+  await arrows.click();
+  await expect(down).toBeVisible();
+  const classChanges = await row.evaluateHandle((element) => {
+    const changes: (string | null)[] = [];
+    new MutationObserver((records) => changes.push(...records.map((record) => record.oldValue)))
+      .observe(element, { attributeFilter: ['class'], attributeOldValue: true });
+    return changes;
+  });
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(row).toHaveClass(/scrolling/);
+  await expect(strip.getByRole('button', { name: 'Keyboard', exact: true })).toHaveCount(0);
+  const widths = await row.evaluate((element) => {
+    const { paddingLeft, paddingRight } = getComputedStyle(element);
+    return {
+      available: element.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+      strip: element.querySelector('.key-strip')!.getBoundingClientRect().width,
+      entries: element.querySelector('.key-entries')!.getBoundingClientRect().width,
+    };
+  });
+  expect(widths.entries).toBeLessThan(widths.available);
+  expect(widths.entries).toBeGreaterThan(widths.strip);
+
+  for (let count = 0; count < 2; count++) {
+    await down.click({ timeout: 3_000 });
+    await expectKeyNote(page, 'Sample checks are unavailable while this agent is waiting for a choice.');
+    await expect(arrows).toHaveAttribute('aria-expanded', 'true');
+  }
+  await expect(row).toHaveClass(/scrolling/);
+  expect(await classChanges.jsonValue()).toEqual(['term-keys']);
+  expect(observation.unexpected).toEqual([]);
+});
+
+test('keeps the arrow menu open when Enter scrolls the Large waiting key row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const observation = await watchDemo(page);
+  await page.goto(demoOrigin);
+  const settings = await openSettings(page);
+  await settings.getByRole('group', { name: 'Interface Size' }).getByRole('button', { name: 'Large', exact: true }).click();
+  await back(page);
+  await page.getByRole('region', { name: 'Needs input' }).getByRole('button', { name: 'More…', exact: true }).click();
+
+  const column = page.locator('.terminal-view.question-only');
+  const row = column.locator('.term-keys');
+  const strip = row.locator('.key-strip');
+  const arrows = row.getByRole('button', { name: 'Arrow keys', exact: true });
+  const menu = row.getByRole('group', { name: 'Navigation keys' });
+  const down = menu.getByRole('button', { name: 'Down', exact: true });
+  const scrollLeft = () => strip.evaluate((el) => el.scrollLeft);
+  await expect(row).toHaveClass(/scrolling/);
+  await arrows.evaluate((button) => button.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  await arrows.click();
+  await expect(down).toBeInViewport({ ratio: 1 });
+
+  const before = await scrollLeft();
+  await row.getByRole('button', { name: 'Enter', exact: true }).click();
+  await expect.poll(scrollLeft).toBeGreaterThan(before);
+  await expectKeyNote(page, 'Use the waiting controls to make a choice.');
+  await expect(arrows).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await expect(down).toBeInViewport({ ratio: 1 });
+  const terminal = (await column.boundingBox())!;
+  const popup = (await menu.boundingBox())!;
+  expect(popup.x).toBeGreaterThanOrEqual(terminal.x);
+  expect(popup.x + popup.width).toBeLessThanOrEqual(terminal.x + terminal.width);
+  expect(observation.unexpected).toEqual([]);
+});
+
 for (const { agent, other, choice, from, outcome } of [
   { agent: 'Patch review', other: 'Release plan', choice: 'Allow once', from: 'the agent list', outcome: 'Approval: Allow once.' },
   { agent: 'Patch review', other: 'Release plan', choice: 'Decline', from: 'the agent view', outcome: 'Approval: Decline.' },
@@ -870,6 +1019,9 @@ for (const { agent, other, choice, from, outcome } of [
       await waiting.getByRole('button', { name: choice, exact: true }).click();
     }
     await expect(waiting.getByRole('button', { name: `Open ${agent} on Atlas` })).toHaveCount(0);
+    if (agent === 'Release plan' && from === 'the agent list') {
+      await expect(demoAgent(page, agent)).toHaveAccessibleDescription('Working · <1m');
+    }
     await expect(sibling).toHaveText(siblingText);
     await openDemoAgent(page, agent);
     await expect(output(page)).toContainText(outcome);
@@ -898,9 +1050,62 @@ test('shows five workspaces and activity relative to the visit', async ({ page }
   if (!await workspaces.getByRole('region', { name: 'fix/one worktree' }).isVisible()) await project.click();
   const worktree = workspaces.getByRole('region', { name: 'fix/one worktree' });
   await expect(worktree.getByText('fix/one', { exact: true })).toBeVisible();
-  await expect(worktree.locator('time')).toHaveText('32m');
+  await expect(demoAgent(page, 'Fixture checks')).toHaveAccessibleDescription('New result · 32m ago');
   const history = await openSampleConversation(page);
   await expect(history.locator('time').last()).toHaveAttribute('datetime', '2031-04-06T13:52:00.000Z');
+  await expectCleanDemoOrigin(page);
+  expect(observation.unexpected).toEqual([]);
+});
+
+test('finds input, opens the new result and reads an exact code sample at 320 px in grayscale', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const observation = await watchDemo(page);
+  await page.goto(demoOrigin);
+  await page.locator('html').evaluate(element => { element.style.filter = 'grayscale(1)'; });
+  const waiting = page.getByRole('region', { name: 'Needs input', exact: true });
+  await expect(waiting.getByRole('button', { name: 'Open Patch review on Atlas' }))
+    .toHaveAccessibleDescription(/^Needs input.*make test$/);
+  const result = demoAgent(page, 'Fixture checks');
+  const idle = demoAgent(page, 'Release notes');
+  const project = page.locator('.workspace-card > summary').filter({ has: page.getByText('Project', { exact: true }) });
+  await expect(result).toHaveAccessibleDescription('New result · 32m ago');
+  await expect(idle).toHaveAccessibleDescription(/^Idle · last active /);
+  await expect(result.locator('.status-check')).toBeVisible();
+  await expect(idle.locator('.status-ring')).toBeVisible();
+  await expect(project).toHaveAccessibleName(/1 new result/);
+  await result.focus();
+  await result.press('Enter');
+  await expect(page.getByRole('banner').getByText('Fixture checks', { exact: true })).toBeVisible();
+  await expect(output(page)).toContainText('Fixture review complete.');
+  await expect(page.getByRole('banner').getByRole('img', { name: 'Idle' })).toBeVisible();
+  await back(page);
+  await expect(result).toHaveAccessibleDescription(/^Idle · last active /);
+  await expect(project.locator('.workspace-done-count')).toHaveCount(0);
+  await page.reload();
+  await expect(result).toHaveAccessibleDescription('New result · 32m ago');
+  await expect(project).toHaveAccessibleName(/1 new result/);
+  await page.locator('html').evaluate(element => { element.style.filter = 'grayscale(1)'; });
+  const history = await openSampleConversation(page);
+  const code = history.locator('pre code');
+  const article = history.getByRole('article').filter({ hasText: /I added the preview-first rollout note/ });
+  await expect(article).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(article).toHaveCSS('border-top-width', '0px');
+  await expect(code.locator('.syntax-string')).toHaveText('"/search?preview=1"');
+  const selected = await code.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  });
+  expect(selected).toBe(sampleCode);
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: demoOrigin });
+    const copied = await page.evaluate(() => document.execCommand('copy') ? navigator.clipboard.readText() : null);
+    expect(copied).toBe(sampleCode);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expectCleanDemoOrigin(page);
   expect(observation.unexpected).toEqual([]);
 });
@@ -912,7 +1117,7 @@ test.describe('demo in landscape', () => {
     const observation = await watchDemo(page);
     await page.goto(demoOrigin);
     await expect(page.getByRole('button', { name: 'Open Patch review on Atlas' })).toBeVisible();
-    await page.getByRole('button', { name: 'Search all agents' }).click();
+    await chooseMore(page, 'Search all agents');
     const dialog = page.getByRole('dialog', { name: 'Jump to agent' });
     const label = dialog.getByText(demoLabel, { exact: true });
     await expect(label).toBeInViewport({ ratio: 1 });
@@ -946,7 +1151,7 @@ test('browser history cannot reopen a route from before the demo reload', async 
   await page.getByRole('button', { name: 'Open Patch review on Atlas' }).click();
   const output = page.getByLabel('Agent terminal output');
   await expect(output).toContainText('Reviewed the search pagination patch.');
-  await openSettings(page);
+  await openSettings(page, true);
 
   await page.goBack();
   await expect(output).toContainText('Reviewed the search pagination patch.');

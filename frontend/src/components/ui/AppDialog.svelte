@@ -1,20 +1,24 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
 
   let {
     id,
     open = $bindable(false),
     title,
+    hideTitle = false,
     description = '',
     children,
     dismissible = true,
+    onDismiss,
   }: {
     id: string;
     open?: boolean;
     title: string;
+    hideTitle?: boolean;
     description?: string;
     children?: Snippet;
     dismissible?: boolean;
+    onDismiss?: () => void;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
@@ -29,16 +33,17 @@
       event.preventDefault();
       return;
     }
-    open = false;
+    dismiss();
   }
 
-  function closed() {
+  function dismiss() {
+    if (!open) return;
     open = false;
+    if (onDismiss) void tick().then(onDismiss);
   }
 
   function dismissFromBackdrop(event: MouseEvent) {
-    if (!dismissible || event.target !== dialog) return;
-    open = false;
+    if (dismissible && event.target === dialog) dismiss();
   }
 </script>
 
@@ -50,11 +55,11 @@
     aria-labelledby={`${id}-title`}
     aria-describedby={description ? `${id}-description` : undefined}
     oncancel={cancel}
-    onclose={closed}
+    onclose={dismiss}
     onclick={dismissFromBackdrop}
   >
     <div class="dialog-content">
-      <h2 class="dialog-title" id={`${id}-title`}>{title}</h2>
+      <h2 class={hideTitle ? 'sr-only' : 'dialog-title'} id={`${id}-title`}>{title}</h2>
       {#if description}<p class="dialog-description" id={`${id}-description`}>{description}</p>{/if}
       {@render children?.()}
     </div>

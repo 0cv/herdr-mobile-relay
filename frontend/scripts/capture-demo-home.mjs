@@ -84,21 +84,32 @@ const scenes = {
       await visible(computer);
     }
     const waiting = region(agents, 'Needs input');
-    for (const [name, prompt] of [['Patch review', 'make test'], ['Release plan', rolloutQuestion]]) {
+    for (const [name, prompt, age] of [['Patch review', 'make test', '2m'], ['Release plan', rolloutQuestion, '4m']]) {
       const card = button(waiting, `Open ${name} on Atlas`);
       await expect(card).toBeEnabled();
+      await visible(text(card, `Needs input · ${age}`));
       await visible(text(card, prompt));
     }
     const workspaces = region(agents, 'Workspaces');
     const summary = (name) => workspaces.locator('.workspace-card > summary').filter({ has: text(page, name) });
     const worktree = region(workspaces, 'fix/one worktree');
-    await expect(summary('Search')).toBeVisible();
-    if (await button(agents, 'Open Search polish on Atlas').isVisible()) await summary('Search').click();
+    for (const [workspace, label] of [['Search', 'Open Search polish on Atlas'], ['Docs', 'Open Docs preview on Birch']]) {
+      if (await button(agents, label).isVisible()) await summary(workspace).click();
+    }
     if (!await worktree.isVisible()) await summary('Project').click();
+    await summary('Examples').evaluate(element => {
+      window.scrollBy({ top: Math.max(0, Math.ceil(element.getBoundingClientRect().bottom - innerHeight)), behavior: 'instant' });
+    });
     for (const name of ['Project', 'Search', 'Docs', 'Examples']) await visible(summary(name));
     await visible(text(worktree, 'fix/one'));
-    await visible(button(worktree, 'Open Fixture checks on Atlas'));
-    await visible(button(agents, 'Open Docs preview on Birch'));
+    const result = button(worktree, 'Open Fixture checks on Atlas');
+    const idle = button(workspaces, 'Open Release notes on Atlas');
+    await visible(result);
+    await visible(idle);
+    await visible(result.locator('.status-check'));
+    await visible(idle.locator('.status-ring'));
+    await visible(text(summary('Project'), '1 new result'));
+    await visible(text(result, 'New result · 32m ago'));
     for (const choice of ['Allow once', 'Decline', 'Preview first', 'All at once', 'More…']) {
       await visible(button(waiting, choice));
     }
@@ -147,9 +158,7 @@ const scenes = {
   },
   async 'conversations.jpeg'(page) {
     await openAgent(page, 'Release notes');
-    const fullHistory = button(page, 'Full history');
-    await expect(fullHistory).toHaveAttribute('aria-pressed', 'true');
-    await visible(fullHistory);
+    await visible(page.getByRole('banner').getByText(/^Full history · /));
     const history = region(page, 'Conversation with Release notes');
     for (const prompt of ['Review the search rollout plan', 'Draft a note for the search preview', 'Verify the rollout before review']) {
       await visible(text(history, prompt));
@@ -157,6 +166,7 @@ const scenes = {
     await visible(history.getByText(/Let’s start with a preview group/));
     await visible(history.getByText(/I added the preview-first rollout note/));
     await visible(history.getByText(/preview flag and fallback checks passed/));
+    await visible(history.locator('pre code .syntax-keyword'));
     for (const tool of ['Read', 'Edit', 'Bash']) {
       await visible(history.locator('summary').filter({ hasText: new RegExp(`${tool}.*completed`, 'i') }));
     }
@@ -166,7 +176,7 @@ const scenes = {
     await openAgent(page, 'Release notes');
     await button(page, 'Inspect workspace').click();
     const workspace = page.getByRole('dialog', { name: 'Workspace', exact: true });
-    const changes = workspace.getByRole('tab', { name: /^Changes\s*\(2\)$/ });
+    const changes = workspace.getByRole('tab', { name: /^Changes\s*\(3\)$/ });
     await changes.click();
     await expect(changes).toHaveAttribute('aria-selected', 'true');
     await visible(changes);
@@ -180,6 +190,7 @@ const scenes = {
     await visible(text(workspace, 'Unified diff'));
     await visible(notes);
     await visible(workspace.getByRole('button', { name: /^src\/search\/Results\.svelte\s*Modified$/ }));
+    await visible(workspace.getByRole('button', { name: /^tests\/search\.test\.ts\s*Modified$/ }));
     await visible(diff.locator('.diff-meta').first());
     const hunks = diff.locator('.diff-hunk');
     await expect(hunks).toHaveCount(3);
