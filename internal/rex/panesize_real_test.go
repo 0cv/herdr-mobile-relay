@@ -12,9 +12,10 @@ import (
 )
 
 func TestRealResizeSession(t *testing.T) {
-	ctx, bin, dir, socket := isolatedRex(t)
+	ctx, bin, dir, addr := isolatedRex(t, false)
+	socket := strings.TrimPrefix(addr, "unix://")
 	log := filepath.Join(dir, "sizes")
-	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", "unix://"+socket, "new", "--json", "--shell", "none", "resize", "--", "sh", "-c", `trap 'stty size >> "$1"' WINCH; echo ready >> "$1"; while :; do sleep 0.05; done`, "sh", log).CombinedOutput()
+	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "resize", "--", "sh", "-c", `trap 'stty size >> "$1"' WINCH; echo ready >> "$1"; while :; do sleep 0.05; done`, "sh", log).CombinedOutput()
 	if err != nil {
 		t.Fatalf("new: %s: %v", out, err)
 	}

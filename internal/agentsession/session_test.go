@@ -2,9 +2,11 @@ package agentsession
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +76,62 @@ type unreadable struct{}
 
 func (unreadable) Read([]byte) (int, error) { panic("stdin read outside core") }
 
+func TestRexSessionReport(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const uuid = "00000000-0000-0000-0000-000000000001"
+	dir := filepath.Join(home, ".local/state/herdr-mobile-relay/rex-sessions")
+	path := filepath.Join(dir, uuid+".json")
+	reportRexSession(t.Context(), "block:"+uuid, "unrelated", os.Getpid())
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("unrelated hook: %v", err)
+	}
+	var previous os.FileInfo
+	for _, id := range []string{"first", "second"} {
+		reportRexSession(t.Context(), "block:"+uuid, id, os.Getppid())
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0600 || previous != nil && os.SameFile(previous, info) {
+			t.Fatal("record not privately replaced")
+		}
+		previous = info
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var record struct {
+			Session string
+			PID     int
+		}
+		if json.Unmarshal(data, &record) != nil || record.Session != id || record.PID != os.Getppid() {
+			t.Fatal("wrong session report")
+		}
+	}
+	info, err := os.Stat(dir)
+	if err != nil || info.Mode().Perm() != 0700 {
+		t.Fatal("record directory not private")
+	}
+}
+
+func TestOutsideRex(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("HC_TERMINAL_ID", "")
+	t.Setenv("REX_SERVER", "unix://"+filepath.Join(home, "missing"))
+	for _, block := range []string{"", "block:../outside"} {
+		t.Setenv("REX_BLOCK", block)
+		Run("claude", unreadable{})
+	}
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected files: %v, %v", entries, err)
+	}
+}
+
 func TestOutsideCore(t *testing.T) {
+	t.Setenv("REX_BLOCK", "")
 	for _, pair := range [][2]string{{"", ""}, {"t1", ""}, {"", "/not-used"}} {
 		t.Setenv("HC_TERMINAL_ID", pair[0])
 		t.Setenv("HC_TERMINAL_SOCKET", pair[1])

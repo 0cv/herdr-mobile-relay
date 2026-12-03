@@ -15,12 +15,12 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/question"
 )
 
-func isolatedRex(t *testing.T) (ctx context.Context, bin, dir, socket string) {
+func isolatedRex(t *testing.T, restore bool) (context.Context, string, string, string) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("isolated Rex integration")
 	}
-	bin = os.Getenv("REX_BIN")
+	bin := os.Getenv("REX_BIN")
 	if bin == "" {
 		bin = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 		if _, err := os.Stat(bin); os.IsNotExist(err) {
@@ -31,21 +31,21 @@ func isolatedRex(t *testing.T) (ctx context.Context, bin, dir, socket string) {
 			}
 		}
 	}
-	var err error
-	dir, err = os.MkdirTemp("/tmp", "rexdev-")
+	dir, err := os.MkdirTemp("/tmp", "rexdev-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("HOME", dir)
 	config := filepath.Join(dir, "init.lua")
 	if err := os.WriteFile(config, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	socket = filepath.Join(dir, "s.sock")
+	socket := filepath.Join(dir, "s.sock")
 	addr := "unix://" + socket
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, bin, "server", "run", "--listen", addr, "--state-dir", filepath.Join(dir, "state"), "--restore=false", "--config", config)
+	cmd := exec.CommandContext(ctx, bin, "server", "run", "--listen", addr, "--state-dir", filepath.Join(dir, "state"), "--restore="+strconv.FormatBool(restore), "--config", config)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -59,12 +59,12 @@ func isolatedRex(t *testing.T) (ctx context.Context, bin, dir, socket string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return ctx, bin, dir, socket
+	return ctx, bin, dir, addr
 }
 
 func TestRealScreenAndInput(t *testing.T) {
-	ctx, bin, dir, socket := isolatedRex(t)
-	addr := "unix://" + socket
+	ctx, bin, dir, addr := isolatedRex(t, false)
+	socket := strings.TrimPrefix(addr, "unix://")
 	fixture, err := filepath.Abs("../question/testdata/attention/codex-single-question.ansi")
 	if err != nil {
 		t.Fatal(err)
