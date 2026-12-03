@@ -64,7 +64,7 @@ the core relay's environment does not affect the TUI relay.
 
 Run `herdr-mobile-relay agent-hooks install`, `status` or `uninstall` to manage
 the relay's hooks. Other hooks are preserved; missing config directories are
-skipped. Hooks do nothing outside core terminals: they use `HC_TERMINAL_ID`
+skipped. Hooks do nothing outside core and [Rex](rex.md#conversation) terminals. In core terminals they use `HC_TERMINAL_ID`
 and `HC_TERMINAL_SOCKET`, verify foreground PID ancestry, and write
 `herdr-mobile-relay.session` and `herdr-mobile-relay.pid` together. Labels
 apply only while that PID stays foreground; missing, stale or ambiguous

@@ -66,5 +66,37 @@ status reports appear as unknown.
 | OpenCode 2.4.2 | Idle and working. It ends a turn with idle and never reports done. No permission prompt was observed in the probe. |
 
 The Rex relay does not yet manage workspaces, tabs or worktrees; launch, stop
-or rename agents; resize sessions; send secret input; or provide Conversation,
-Pi integration or phone-driven updates.
+or rename agents; send secret input; or provide Pi integration (runtime slash
+commands) or phone-driven updates.
+
+## Conversation
+
+Conversation needs to know which session an agent is in. The Rex relay accepts
+a session only while it belongs to the process now in the foreground of that
+terminal, so a restarted agent never shows the previous one's history.
+
+| Agent | Where the session comes from | What to set up |
+| --- | --- | --- |
+| Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Either `rex skill setup` or `herdr-mobile-relay agent-hooks install`, then restart Claude Code. |
+| Pi | Pi's resume record in Rex (`pi --session`). | Pi 1.6.1 or later. |
+| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | `herdr-mobile-relay agent-hooks install`, then restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as on [core](herdr-core.md#conversation-on-core). |
+| Hermes, Grok | Their session registries, as on core. | Nothing. |
+
+The hooks run the installed relay, so they report from Rex terminals only with
+a release that supports Rex. Inside a Rex terminal, a hook checks that it runs
+under the terminal's foreground process, then saves the session in
+`~/.local/state/herdr-mobile-relay/rex-sessions/`, readable only by you. It
+changes nothing in Rex. Records of closed terminals are removed after an hour.
+
+## Resize Session
+
+With **Resize Session** on, opening a Rex agent on the phone resizes its
+terminal in Rex to the phone, so the program redraws at the phone's width.
+The Rex app shows the same, smaller terminal meanwhile. With several phones,
+the narrowest width and shortest leased height win.
+
+When the phone closes the agent, disconnects or turns Resize Session off, or
+the relay stops, the terminal goes back to the size the Rex app wants. If the
+Rex app takes the terminal back while a phone has it open, the relay leaves it
+there until the phone asks for a different size or another phone opens the
+agent.
