@@ -10,6 +10,9 @@ project follows [Semantic Versioning](https://semver.org/).
 - Claude Code approvals that show the command between dashed lines, as in
   Claude Code 2.1.335, now show that command on the phone instead of a dashed
   line.
+- Answering a Claude Code approval from the phone no longer fails with
+  "Approval choices are no longer available" while Claude blinks the dot on
+  the tool line above the dialog.
 
 ## [0.28.0] - 2026-11-30
 
