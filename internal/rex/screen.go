@@ -3,6 +3,8 @@ package rex
 import (
 	"context"
 	"errors"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
@@ -108,7 +110,25 @@ func (c *Client) screen(ctx context.Context, pane string, lines int, format stri
 		}
 	}
 	data = strings.ReplaceAll(data, "\r\n", "\n") + strings.Repeat("\n", blankRows)
+	if format == "vt" {
+		data = expandCursorForward(data)
+	}
 	return herdr.PaneRead{Content: []byte(data), Truncated: limited && !visible}, nil
+}
+
+var cursorForward = regexp.MustCompile(`\x1b\[[0-9]*C`)
+
+func expandCursorForward(data string) string {
+	return cursorForward.ReplaceAllStringFunc(data, func(seq string) string {
+		if len(seq) == 3 {
+			return " "
+		}
+		n, err := strconv.Atoi(seq[2 : len(seq)-1])
+		if err != nil {
+			return seq
+		}
+		return strings.Repeat(" ", max(n, 1))
+	})
 }
 
 func (t terminal) tail(ctx context.Context, format string, unwrap, trim bool, lines int) (string, error) {
