@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -60,6 +62,78 @@ func isolatedRex(t *testing.T, restore bool) (context.Context, string, string, s
 		time.Sleep(10 * time.Millisecond)
 	}
 	return ctx, bin, dir, addr
+}
+
+func TestRealClaudeGaps(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind question.AttentionKind
+	}{
+		{"claude-plan-multi-question", question.AttentionQuestion},
+		{"claude-single-approval", question.AttentionApproval},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, bin, dir, addr := isolatedRex(t, false)
+			fixture, err := os.ReadFile(filepath.Join("../question/testdata/attention", tc.name+".ansi"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, ok := question.ClassifyLive(string(fixture), "claude")
+			if !ok || want.Kind != tc.kind {
+				t.Fatalf("fixture classification: %+v", want)
+			}
+			interaction := question.Parse(string(fixture), "claude")
+			gaps := regexp.MustCompile(" +").ReplaceAllStringFunc(string(fixture), func(s string) string {
+				return "\x1b[" + strconv.Itoa(len(s)) + "C"
+			})
+			path := filepath.Join(dir, "dialog")
+			if err := os.WriteFile(path, []byte(gaps), 0600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "dialog", "--", "sh", "-c", `read -r line; cat "$1"; exec cat >/dev/null`, "sh", path).CombinedOutput()
+			if err != nil {
+				t.Fatalf("new: %s: %v", out, err)
+			}
+			var res struct {
+				Windows []struct {
+					Blocks []string `json:"block_ids"`
+				} `json:"initial_windows"`
+			}
+			if err := json.Unmarshal(out, &res); err != nil {
+				t.Fatal(err)
+			}
+			pane := res.Windows[0].Blocks[0]
+			c := New(strings.TrimPrefix(addr, "unix://"))
+			m := NewPaneSizer(c)
+			defer m.Shutdown(ctx)
+			if _, _, err := m.Acquire(ctx, "phone", pane, 180, 50); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.SendKeys(ctx, pane, []string{"Enter"}); err != nil {
+				t.Fatal(err)
+			}
+			for _, visible := range []bool{false, true} {
+				read := c.ReadPane
+				if visible {
+					read = c.ReadPaneVisible
+				}
+				for {
+					screen, err := read(ctx, pane, 80, "ansi")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if bytes.Contains(screen.Content, []byte("cancel")) || bytes.Contains(screen.Content, []byte("amend")) {
+						got, ok := question.ClassifyLive(string(screen.Content), "claude")
+						if cursorForward.Match(screen.Content) || !ok || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(question.Parse(string(screen.Content), "claude"), interaction) {
+							t.Fatalf("visible=%t: got %+v, want %+v\n%s", visible, got, want, screen.Content)
+						}
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+		})
+	}
 }
 
 func TestRealScreenAndInput(t *testing.T) {
