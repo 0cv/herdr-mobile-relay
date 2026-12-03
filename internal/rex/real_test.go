@@ -15,11 +15,12 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/question"
 )
 
-func TestRealScreenAndInput(t *testing.T) {
+func isolatedRex(t *testing.T) (ctx context.Context, bin, dir, socket string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("isolated Rex integration")
 	}
-	bin := os.Getenv("REX_BIN")
+	bin = os.Getenv("REX_BIN")
 	if bin == "" {
 		bin = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 		if _, err := os.Stat(bin); os.IsNotExist(err) {
@@ -30,24 +31,25 @@ func TestRealScreenAndInput(t *testing.T) {
 			}
 		}
 	}
-	dir, err := os.MkdirTemp("/tmp", "rexdev-")
+	var err error
+	dir, err = os.MkdirTemp("/tmp", "rexdev-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	config := filepath.Join(dir, "init.lua")
 	if err := os.WriteFile(config, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	socket := filepath.Join(dir, "s.sock")
+	socket = filepath.Join(dir, "s.sock")
 	addr := "unix://" + socket
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, bin, "server", "run", "--listen", addr, "--state-dir", filepath.Join(dir, "state"), "--restore=false", "--config", config)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() }()
+	t.Cleanup(func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() })
 	for {
 		if _, err := os.Stat(socket); err == nil {
 			break
@@ -57,6 +59,12 @@ func TestRealScreenAndInput(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	return ctx, bin, dir, socket
+}
+
+func TestRealScreenAndInput(t *testing.T) {
+	ctx, bin, dir, socket := isolatedRex(t)
+	addr := "unix://" + socket
 	fixture, err := filepath.Abs("../question/testdata/attention/codex-single-question.ansi")
 	if err != nil {
 		t.Fatal(err)

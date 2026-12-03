@@ -79,6 +79,9 @@ func (f *fakeRex) answer(s fakeServer, method string, payload map[string]any) (a
 	defer f.mu.Unlock()
 	sessionID, _ := payload["session_id"].(string)
 	switch method {
+	case "session.attach":
+		f.watchers = append(f.watchers, &fakeWatcher{s: s})
+		return map[string]string{"client_id": "relay"}, ""
 	case "session.attach_all":
 		if payload["event_scope"] == "all" {
 			f.watchers = append(f.watchers, &fakeWatcher{s: s})
