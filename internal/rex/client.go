@@ -19,6 +19,10 @@ const defaultCallTimeout = 15 * time.Second
 // Client is the relay's backend for a Rex server. Each operation opens its own
 // control connection, so the Client holds no connection state.
 type Client struct {
+	statusMu   sync.Mutex
+	version    string
+	generation uint64
+	onChange   func(herdr.ServerStatus)
 	socketPath string
 	inputMu    sync.Mutex
 	inputs     map[string]*paneQueue

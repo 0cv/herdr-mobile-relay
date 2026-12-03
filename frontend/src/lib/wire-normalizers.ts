@@ -15,7 +15,7 @@ export function normalizeAgentInventory(
   value: unknown,
   fallbackState: AgentInventoryStatus['state'] = 'starting',
 ): AgentInventoryStatus {
-  const inventory = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const inventory = isRecord(value) ? value : {};
   const state = ['starting', 'ready', 'error'].includes(String(inventory.state))
     ? String(inventory.state) as AgentInventoryStatus['state']
     : fallbackState;
@@ -28,17 +28,16 @@ export function normalizeAgentInventory(
     stale: inventory.stale === true,
   };
 }
+export function productName(status?: HerdrStatus): string {
+  return status?.product === 'rex' ? 'Rex' : 'Herdr';
+}
+
 export function normalizeHerdrStatus(value: unknown): HerdrStatus {
-  const status = isRecord(value)
-    ? value as Record<string, unknown>
-    : {};
+  const status = isRecord(value) ? value : {};
   const features: Record<string, HerdrStatus['features'][string]> = {};
-  const rawFeatures = isRecord(status.features)
-    ? status.features as Record<string, unknown>
-    : {};
-  for (const [name, rawFeature] of Object.entries(rawFeatures).slice(0, 64)) {
-    if (!isRecord(rawFeature)) continue;
-    const feature = rawFeature as Record<string, unknown>;
+  const rawFeatures = isRecord(status.features) ? status.features : {};
+  for (const [name, feature] of Object.entries(rawFeatures).slice(0, 64)) {
+    if (!isRecord(feature)) continue;
     const state = String(feature.state || '');
     if (!['supported', 'unsupported', 'unknown'].includes(state)) continue;
     features[name.slice(0, 96)] = {
@@ -48,6 +47,7 @@ export function normalizeHerdrStatus(value: unknown): HerdrStatus {
   }
   const endpoint = Number(status.endpoint_protocol_generation);
   return {
+    product: status.product === 'rex' ? 'rex' : 'herdr',
     installed_client_version: String(status.installed_client_version || '').slice(0, 64),
     server_version: String(status.server_version || '').slice(0, 64),
     server_protocol: parseWireSafeInteger(status.server_protocol) ?? 0,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { productName } from '$lib/wire-normalizers';
   import { createReorderHold } from '$lib/reorder-hold';
   import { createReorderDrag, measureReorderSlots } from '$lib/reorder-drag.svelte';
   import { onMount } from 'svelte';
@@ -595,10 +596,12 @@
     </div>
   {/if}
   {#each unavailableRelays as relay (relay.id)}
-    {@const inventory = connections.get(relay.id)?.inventory}
+    {@const connection = connections.get(relay.id)}
+    {@const inventory = connection?.inventory}
+    {@const product = productName(connection?.herdrStatus)}
     <section class="inventory-warning" role="status" aria-label={`${relay.label} agent inventory unavailable`}>
-      <strong>{relay.label} is connected, but its Herdr agent inventory is unavailable.</strong>
-      <span>{inventory?.message || 'Refresh after checking Herdr on that computer.'}</span>
+      <strong>{relay.label} is connected, but its {product} agent inventory is unavailable.</strong>
+      <span>{inventory?.message || `Refresh after checking ${product} on that computer.`}</span>
       {#if inventory?.stale}<span>Previously reported agents are shown as stale.</span>{/if}
     </section>
   {/each}

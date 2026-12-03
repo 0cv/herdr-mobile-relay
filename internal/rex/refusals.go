@@ -2,7 +2,6 @@ package rex
 
 import (
 	"context"
-	"time"
 
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 )
@@ -70,14 +69,3 @@ func (c *Client) SendSecret(context.Context, string, string) error { return unsu
 func (c *Client) IntegrationStatus(context.Context) ([]byte, error) { return []byte("{}"), nil }
 
 func (c *Client) Close() error { return nil }
-
-func (c *Client) CapabilityStatus() herdr.ServerStatus {
-	return herdr.ServerStatus{Features: map[string]herdr.FeatureEvidence{
-		herdr.FeaturePaneRead:            {State: herdr.FeatureSupported, Reason: "Screen reads available"},
-		herdr.FeatureManualTerminalInput: {State: herdr.FeatureSupported, Reason: "Terminal input available"},
-	}}
-}
-
-func (c *Client) SetCapabilityChangeCallback(func(herdr.ServerStatus)) {}
-
-func (c *Client) RunCapabilityRefresh(ctx context.Context, _ time.Duration) { <-ctx.Done() }
