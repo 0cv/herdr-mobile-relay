@@ -5,6 +5,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Claude Code approvals that show the command between dashed lines, as in
+  Claude Code 2.1.335, now show that command on the phone instead of a dashed
+  line.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added

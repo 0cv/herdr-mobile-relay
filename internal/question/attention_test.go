@@ -41,6 +41,27 @@ const claudeBoxedApprovalView = `
 Esc to cancel · Enter to confirm
 `
 
+const claudeDashedCommandApprovalView = `
+⏺ Creating the probe file in /tmp
+  ⎿  $ touch /tmp/probe.txt
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode"
+ below
+ Create the probe file in /tmp
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch /tmp/probe.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /tmp from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend
+`
+
 const claudePermissionView = `
 Claude needs your permission to use Bash.
 $ npm test
@@ -150,6 +171,20 @@ func TestClassifyLiveApprovalsByAgent(t *testing.T) {
 				t.Fatalf("classification = %+v, want approval options %#v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestClassifyClaudeDashedCommandApproval(t *testing.T) {
+	got, live := ClassifyLive(claudeDashedCommandApprovalView, "claude")
+	want := []string{
+		"Yes", "Yes, and always allow access to /tmp from this project",
+		"Yes, and switch to auto mode · auto mode handles these prompts for you", "No",
+	}
+	if !live || got.Kind != AttentionApproval || got.Command != "touch /tmp/probe.txt" || !reflect.DeepEqual(got.Options, want) {
+		t.Fatalf("classification = %+v, live = %v; want the command between the dashed rules", got, live)
+	}
+	if strings.Contains(got.Prompt, "╌") {
+		t.Fatalf("prompt = %q, want no dashed rules", got.Prompt)
 	}
 }
 
