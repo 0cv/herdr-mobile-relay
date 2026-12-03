@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/0cv/herdr-mobile-relay/internal/rex"
 )
 
 // Accepted HERDR_GATEWAY_SELECTION values.
@@ -129,6 +131,20 @@ func Load() (*Config, error) {
 		}
 		cfg.CacheDir = filepath.Join(cacheHome, "herdr-mobile-relay-hc")
 	}
+	if cfg.Backend == "rex" {
+		socket, err := rex.Socket()
+		if err != nil {
+			return nil, err
+		}
+		cfg.SocketPath = socket
+		cfg.Port = envIntOr("HERDR_RELAY_PORT", 8379)
+		cfg.PluginPort = envIntOr("HERDR_RELAY_PLUGIN_PORT", 8380)
+		cfg.RuntimeDir = filepath.Join(cfg.ConfigHome, "herdr-mobile-relay-rex")
+		if env := os.Getenv("HERDR_RELAY_ENV"); env != "" {
+			cfg.RuntimeDir = filepath.Dir(env)
+		}
+		cfg.CacheDir = filepath.Join(cacheHome, "herdr-mobile-relay-rex")
+	}
 
 	if cfg.WebRoot == "" {
 		cfg.WebRoot = defaultWebRoot()
@@ -145,13 +161,19 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
+// TUI reports the Herdr TUI relay, which alone manages updates, app deploys and
+// the Pi integration.
+func (c *Config) TUI() bool {
+	return c.Backend != "hc" && c.Backend != "rex"
+}
+
 func (c *Config) Addr() string {
 	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }
 
 func (c *Config) validate() error {
-	if c.Backend != "herdr" && c.Backend != "hc" {
-		return fmt.Errorf("invalid HERDR_RELAY_BACKEND %q: want herdr or hc", c.Backend)
+	if c.Backend != "herdr" && c.Backend != "hc" && c.Backend != "rex" {
+		return fmt.Errorf("invalid HERDR_RELAY_BACKEND %q: want herdr, hc or rex", c.Backend)
 	}
 	if c.Token == "" && c.Host != "127.0.0.1" && c.Host != "::1" && c.Host != "localhost" {
 		return fmt.Errorf("refusing to bind tokenless relay to non-loopback address %s", c.Host)

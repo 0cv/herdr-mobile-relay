@@ -122,6 +122,8 @@ type State struct {
 	pendingEvents      map[string]pendingEvent
 	topologyRetries    uint64
 	customAnswers      map[string]map[string]string
+	product            string
+	startHint          string
 }
 
 type pendingEvent struct {
@@ -154,7 +156,18 @@ func NewState(logger *slog.Logger) *State {
 		logger:        logger,
 		triage:        make(map[string]triageRecord),
 		customAnswers: make(map[string]map[string]string),
+		product:       "Herdr",
+		startHint:     "Start it with `herdr`.",
 	}
+}
+
+// SetProduct names the program whose agents the relay reads, and how to start
+// it, for inventory errors shown on the phone.
+func (s *State) SetProduct(name, startHint string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.product = name
+	s.startHint = startHint
 }
 
 // RecordCustomAnswer remembers the free text typed for a question so review
@@ -244,11 +257,11 @@ func (s *State) MarkInventoryFailure(err error) {
 	if errors.Is(err, herdr.ErrServerNotRunning) ||
 		(errors.As(err, &cliErr) && cliErr.Code == "server_not_running") {
 		s.inventoryErrorCode = "server_not_running"
-		s.inventoryMessage = "Herdr is not running on this computer. Start it with `herdr`."
+		s.inventoryMessage = s.product + " is not running on this computer. " + s.startHint
 		return
 	}
 	s.inventoryErrorCode = "command_failed"
-	s.inventoryMessage = "Unable to read the current Herdr agent inventory."
+	s.inventoryMessage = "Unable to read the current " + s.product + " agent inventory."
 }
 
 func (s *State) MarkTopologyDegraded() {
@@ -476,12 +489,31 @@ func (s *State) CommitTopology(
 	workspaces []herdr.Workspace,
 	baseRev int64,
 ) bool {
+	return s.commitTopology(agents, workspaces, baseRev, true)
+}
+
+// CommitEventInventory commits an event read that is as current as a poll, so
+// unlike CommitTopology it also applies the agents' statuses.
+func (s *State) CommitEventInventory(
+	agents []*AgentState,
+	workspaces []herdr.Workspace,
+	baseRev int64,
+) bool {
+	return s.commitTopology(agents, workspaces, baseRev, false)
+}
+
+func (s *State) commitTopology(
+	agents []*AgentState,
+	workspaces []herdr.Workspace,
+	baseRev int64,
+	topologyOnly bool,
+) bool {
 	s.mu.Lock()
 	workspaceChanged := s.commitWorkspacesLocked(workspaces)
 	if workspaceChanged {
 		s.topologyGen++
 	}
-	s.commitInventoryLocked(agents, baseRev, true)
+	s.commitInventoryLocked(agents, baseRev, topologyOnly)
 	s.mu.Unlock()
 	s.notifyInventory()
 	return workspaceChanged

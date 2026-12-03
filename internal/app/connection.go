@@ -11,7 +11,7 @@ import (
 
 func (s *Server) effectiveCapabilitiesFor(herdrStatus herdr.ServerStatus) []string {
 	capabilities := append([]string(nil), protocol.Capabilities...)
-	if s.cfg.Backend == "hc" {
+	if !s.cfg.TUI() {
 		capabilities = slices.DeleteFunc(capabilities, func(capability string) bool { return capability == "self_update" })
 	}
 	capabilities = append(capabilities, "pi_prompt_unconfirmed")
@@ -61,7 +61,7 @@ func (s *Server) effectiveCapabilitiesFor(herdrStatus herdr.ServerStatus) []stri
 	if herdrStatus.Supports(herdr.FeatureWorkspaceMoveBlock) {
 		capabilities = append(capabilities, "workspace_reorder_block")
 	}
-	if s.cfg.Backend != "hc" && s.appDeployM.State().Configured {
+	if s.cfg.TUI() && s.appDeployM.State().Configured {
 		capabilities = append(capabilities, "app_deploy")
 	}
 	if s.hybrid != nil && s.hybrid.directEnabled() {

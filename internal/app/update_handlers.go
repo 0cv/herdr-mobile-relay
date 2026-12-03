@@ -10,8 +10,8 @@ import (
 
 func (s *Server) handleUpdate(ctx context.Context, client *transport.ClientConn, inbound protocol.Inbound) {
 	reply := s.reply(client, inbound.RequestID, inbound.Type, "")
-	if s.cfg.Backend == "hc" {
-		reply.fail("Updates are managed by the TUI relay, not the hc backend")
+	if !s.cfg.TUI() {
+		reply.fail("Updates from the phone are only available on the Herdr TUI relay")
 		return
 	}
 	switch inbound.Type {

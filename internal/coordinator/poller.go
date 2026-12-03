@@ -34,6 +34,7 @@ type Poller struct {
 	onTopologyCommit   func()
 	enrich             func(context.Context, []*AgentState)
 	hostname           string
+	eventStatuses      bool
 	topologyRetries    int
 	// Owned by the polling goroutine; event commits must not reset it.
 	pollRetryFailures   int
@@ -74,6 +75,16 @@ func (p *Poller) SetPostCommit(onReconcile func(bool), onTopology func()) {
 
 func (p *Poller) SetHostname(hostname string) {
 	p.hostname = hostname
+}
+
+// SetEventStatuses lets event reads change agent statuses, for a backend whose
+// event stream is its only quick source of status changes.
+func (p *Poller) SetEventStatuses(enabled bool) {
+	p.eventStatuses = enabled
+}
+
+func (p *Poller) EventStatuses() bool {
+	return p.eventStatuses
 }
 
 func (p *Poller) SetEnrich(fn func(context.Context, []*AgentState)) {
@@ -354,7 +365,11 @@ func (p *Poller) commitEventTopology(ctx context.Context, topology herdr.Topolog
 	// public poll-health counter, but must not erase a reconciliation retry
 	// streak while required polling fetches are failing.
 	p.consecutiveFailures.Store(0)
-	p.state.CommitTopology(agents, topology.Workspaces, baseRevision)
+	if p.eventStatuses {
+		p.state.CommitEventInventory(agents, topology.Workspaces, baseRevision)
+	} else {
+		p.state.CommitTopology(agents, topology.Workspaces, baseRevision)
+	}
 	if p.onTopologyCommit != nil {
 		p.onTopologyCommit()
 	}

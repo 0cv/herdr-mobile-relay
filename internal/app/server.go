@@ -37,6 +37,7 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/protocol"
 	"github.com/0cv/herdr-mobile-relay/internal/push"
 	"github.com/0cv/herdr-mobile-relay/internal/question"
+	"github.com/0cv/herdr-mobile-relay/internal/rex"
 	"github.com/0cv/herdr-mobile-relay/internal/session"
 	"github.com/0cv/herdr-mobile-relay/internal/speech"
 	"github.com/0cv/herdr-mobile-relay/internal/transport"
@@ -153,8 +154,11 @@ type Server struct {
 }
 
 func newBackend(cfg *config.Config) backend.Backend {
-	if cfg.Backend == "hc" {
+	switch cfg.Backend {
+	case "hc":
 		return hc.New(cfg.SocketPath)
+	case "rex":
+		return rex.New(cfg.SocketPath)
 	}
 	return herdr.NewClient(cfg.HerdrBin, cfg.SocketPath)
 }
@@ -175,11 +179,19 @@ func New(cfg *config.Config, version, revision string, logger *slog.Logger) *Ser
 		hostname = hostname[:idx]
 	}
 	var paneSizeM paneSizer
-	if cfg.Backend == "hc" {
+	switch cfg.Backend {
+	case "hc":
 		hostname += " (core)"
 		poller.SetHostname(hostname)
 		paneSizeM = hc.NewPaneSizer(herdrClient.(*hc.Client))
-	} else {
+	case "rex":
+		hostname += " (rex)"
+		poller.SetHostname(hostname)
+		poller.SetEventStatuses(true)
+		state.SetProduct("Rex", rex.StartHint)
+		// Without a provider the manager is unavailable, so Resize Session is not offered.
+		paneSizeM = panesize.NewManager(nil, logger)
+	default:
 		paneSizeM = panesize.NewManager(herdrClient, logger)
 	}
 	profResolver := profiles.NewResolver(cfg.ConfigHome, herdrClient)
