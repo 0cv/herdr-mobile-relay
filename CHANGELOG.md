@@ -5,6 +5,11 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Pair a Rex relay over Tailscale or Cloudflare to see agent status, read terminal
+  screens and scrollback, and answer prompts from your phone.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added

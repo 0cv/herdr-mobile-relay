@@ -15,7 +15,7 @@ unset HERDR_RELAY_BACKEND
 select_instance() {
     local backend="$1"
 
-    if [ "$backend" = hc ]; then
+    if [ "$backend" != herdr ]; then
         unset HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT \
             HERDR_TAILSCALE_PORT HERDR_GATEWAY_URL HERDR_GATEWAY_SELECTION CLOUDFLARED_CONFIG \
             HERDR_BIN HERDR_BIN_PATH HERDR_SOCKET_PATH
@@ -211,7 +211,7 @@ print_status() {
         elif [ -n "$installed" ] && [ "$deployed" != "$installed" ]; then
             printf '  Phone app:  %s serves %s, this relay ships %s' \
                 "$app_origin" "$deployed" "$installed"
-            if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+            if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
                 printf '\n'
             else
                 printf ' - Cloudflare → Configure App Deployment\n'
@@ -242,6 +242,8 @@ print_instance_status() {
         else
             echo "  Core:       not running - Start herdr-app or run \`hc server start\`"
         fi
+    elif [ "$HERDR_RELAY_BACKEND" = rex ]; then
+        echo "Rex relay (phone shows $(relay_host_label))"
     else
         echo "Herdr TUI relay (phone shows $(relay_host_label))"
     fi
@@ -262,6 +264,7 @@ print_all_status() {
 target_backends() {
     case "$1" in
         tui) echo herdr ;;
+        rex) echo rex ;;
         core) echo hc ;;
         both) echo "herdr hc" ;;
     esac
@@ -270,6 +273,7 @@ target_backends() {
 target_name() {
     case "$1" in
         tui) echo "Herdr TUI relay" ;;
+        rex) echo "Rex relay" ;;
         core) echo "Herdr app relay" ;;
     esac
 }
@@ -277,7 +281,7 @@ target_name() {
 target_paths() {
     case "$1" in
         tui) echo "cloudflare webrtc tailscale" ;;
-        core) echo "cloudflare tailscale" ;;
+        core|rex) echo "cloudflare tailscale" ;;
         both) echo "stable on qr status" ;;
     esac
 }
@@ -293,7 +297,7 @@ path_title() {
 path_items() {
     case "$2" in
         cloudflare)
-            if [ "$1" = core ]; then
+            if [ "$1" != tui ]; then
                 echo "temporary stable hostname remove qr status"
             else
                 echo "temporary stable hostname remove deploy qr status"
@@ -306,7 +310,10 @@ path_items() {
 
 screen_tokens() {
     if [ -z "$target" ]; then
-        echo "tui core both"
+        for backend in $detected; do
+            case "$backend" in herdr) echo tui ;; hc) echo core ;; rex) echo rex ;; esac
+        done | tr '\n' ' '
+        case "$detected" in *"herdr hc"*) echo both ;; esac
     elif [ -n "$path" ]; then
         path_items "$target" "$path"
     else
@@ -419,15 +426,23 @@ render_menu() {
         if [ -z "$target" ]; then
             echo "What should your phone control?"
             echo ""
-            menu_item 1 "Herdr TUI"
-            echo "     The relay for the Herdr terminal app. The phone shows $(host_label)."
-            echo ""
-            menu_item 2 "Herdr app (core)"
-            echo "     A second relay for herdr-app. The phone shows $(host_label) (core)."
-            echo ""
-            menu_item 3 "Both"
-            echo "     Set up both relays with one connection type, each paired separately."
-            echo ""
+            for token in "${tokens[@]}"; do
+                number=$((number + 1))
+                case "$token" in
+                    tui) menu_item "$number" "Herdr TUI"; echo "     The relay for the Herdr terminal app. The phone shows $(host_label)." ;;
+                    core) menu_item "$number" "Herdr app (core)"; echo "     A second relay for herdr-app. The phone shows $(host_label) (core)." ;;
+                    rex) menu_item "$number" "Rex"; echo "     Agents in Rex terminals. The phone shows $(host_label) (rex)." ;;
+                    both)
+                        if [[ "$detected" = *rex* ]]; then
+                            menu_item "$number" "Herdr TUI and Herdr app (core)"
+                        else
+                            menu_item "$number" "Both"
+                        fi
+                        echo "     Set up the TUI and core relays with one connection type, each paired separately."
+                        ;;
+                esac
+                echo ""
+            done
         elif [ "$target" = both ]; then
             echo "Choose a path for both relays:"
             echo ""
@@ -501,12 +516,22 @@ run_item() {
     fi
 }
 
+# Rex.app keeps its CLI inside the app bundle, so look for the server's socket too.
+rex_present() {
+    command -v rex >/dev/null 2>&1 || [ -n "${REX_SERVER:-}" ] ||
+        [ -S "$HOME/Library/Application Support/rex/server.sock" ] ||
+        { [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/rex/server.sock" ]; }
+}
+
 detected=""
 if command -v "${HERDR_BIN_PATH:-herdr}" >/dev/null 2>&1 || in_instance herdr instance_configured; then
     detected="herdr"
 fi
 if command -v hc >/dev/null 2>&1 || in_instance hc instance_configured; then
     detected="$detected hc"
+fi
+if rex_present || in_instance rex instance_configured; then
+    detected="$detected rex"
 fi
 detected="${detected:-herdr}"
 detected="${detected# }"
@@ -515,6 +540,7 @@ target=""
 asked=0
 case "$detected" in
     herdr) target=tui ;;
+    rex) target=rex ;;
     hc) target=core ;;
     *) asked=1 ;;
 esac

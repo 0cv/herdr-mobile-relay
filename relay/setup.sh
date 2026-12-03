@@ -174,7 +174,7 @@ fi
 # Voices are cached outside the release, so this download happens once per
 # computer rather than once per update. The relay binary owns the catalog and
 # does the downloading, which the prerequisite check above already required.
-if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
     ensure_relay_env "$ENV_FILE"
 fi
 speech_missing="$("$SCRIPT_DIR/speech-voices.sh" --missing)"

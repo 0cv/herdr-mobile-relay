@@ -70,7 +70,7 @@ func run(args []string) (int, error) {
 		return runServe()
 	case "version":
 		if len(args) == 1 && args[0] == "--json" {
-			data, _ := json.Marshal(map[string]any{"version": version, "revision": revision, "target": release.CurrentTarget(), "backends": []string{"herdr", "hc"}})
+			data, _ := json.Marshal(map[string]any{"version": version, "revision": revision, "target": release.CurrentTarget(), "backends": []string{"herdr", "hc", "rex"}})
 			fmt.Println(string(data))
 			return 0, nil
 		}

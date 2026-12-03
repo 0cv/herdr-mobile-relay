@@ -92,7 +92,7 @@ Inside a core terminal, the identity is `HC_TERMINAL_ID` and
 `HC_TERMINAL_SOCKET`; whenever either is present, the Pi bridge uses those and
 never falls back to the `HERDR_*` values, so Pi registers only with the core relay.
 
-`HERDR_RELAY_BACKEND` defaults to `herdr`; its other value is `hc`. On core:
+`HERDR_RELAY_BACKEND` defaults to `herdr`; use `hc` for core or `rex` for [Rex](rex.md). On core:
 
 | Setting | Default |
 | --- | --- |
