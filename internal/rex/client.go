@@ -100,6 +100,7 @@ type block struct {
 // terminal placed in a window to a pane.
 func readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topology, error) {
 	t := topology{workspaces: []herdr.Workspace{}, tabs: []herdr.Tab{}, panes: []herdr.Pane{}}
+	live := make(map[string]bool)
 	for _, s := range sessions {
 		var view struct {
 			ActiveWindowID string `json:"active_window_id"`
@@ -133,6 +134,7 @@ func readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topo
 			t.tabs = append(t.tabs, herdr.Tab{ID: w.WindowID, WorkspaceID: s.SessionID, Label: windowLabel(w.WindowID, w.Label), Number: i + 1})
 		}
 		for _, b := range blocks.Blocks {
+			live[b.BlockID] = true
 			if b.CreatorName != TerminalCreator || b.Placement != "placed" {
 				continue
 			}
@@ -148,6 +150,7 @@ func readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topo
 		}
 		t.workspaces = append(t.workspaces, workspace)
 	}
+	cleanSessionRecords(live)
 	return t, nil
 }
 
@@ -164,7 +167,20 @@ func readPane(ctx context.Context, conn *Conn, sessionID string, b block) (herdr
 	if err := conn.CallBlock(ctx, sessionID, b.BlockID, TerminalCreator+".program_status", nil, &status); err != nil {
 		return herdr.Pane{}, err
 	}
-	return terminalPane(sessionID, b, process.Foreground, status.Records), nil
+	p := terminalPane(sessionID, b, process.Foreground, status.Records)
+	if p.Agent == "" || process.Foreground == nil || process.Foreground.PID <= 1 {
+		return p, nil
+	}
+	p.Session.Value = hookSession(b.BlockID, process.Foreground.PID)
+	if p.Session.Value != "" || (p.Agent != "claude" && p.Agent != "pi") {
+		return p, nil
+	}
+	var resume struct{ Records []resumeRecord }
+	if err := conn.CallBlock(ctx, sessionID, b.BlockID, TerminalCreator+".program_resume_records", nil, &resume); err != nil {
+		return herdr.Pane{}, err
+	}
+	p.Session.Value = resumeSession(p.Agent, process.Foreground.PID, resume.Records)
+	return p, nil
 }
 
 // terminalPane describes one Rex terminal as a relay pane. A block stays the

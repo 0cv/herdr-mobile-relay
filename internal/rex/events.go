@@ -63,6 +63,7 @@ func (s *topologyStream) Close() error {
 
 var terminalEvents = map[string]bool{
 	"program_status_changed": true,
+	"program_resume_changed": true,
 	"program_status_removed": true,
 	"process_changed":        true,
 }

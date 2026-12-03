@@ -15,7 +15,8 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/question"
 )
 
-func TestRealScreenAndInput(t *testing.T) {
+func isolatedRex(t *testing.T, restore bool) (context.Context, string, string, string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("isolated Rex integration")
 	}
@@ -34,20 +35,21 @@ func TestRealScreenAndInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("HOME", dir)
 	config := filepath.Join(dir, "init.lua")
 	if err := os.WriteFile(config, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	socket := filepath.Join(dir, "s.sock")
 	addr := "unix://" + socket
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "server", "run", "--listen", addr, "--state-dir", filepath.Join(dir, "state"), "--restore=false", "--config", config)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, bin, "server", "run", "--listen", addr, "--state-dir", filepath.Join(dir, "state"), "--restore="+strconv.FormatBool(restore), "--config", config)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() }()
+	t.Cleanup(func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() })
 	for {
 		if _, err := os.Stat(socket); err == nil {
 			break
@@ -57,6 +59,12 @@ func TestRealScreenAndInput(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	return ctx, bin, dir, addr
+}
+
+func TestRealScreenAndInput(t *testing.T) {
+	ctx, bin, dir, addr := isolatedRex(t, false)
+	socket := strings.TrimPrefix(addr, "unix://")
 	fixture, err := filepath.Abs("../question/testdata/attention/codex-single-question.ansi")
 	if err != nil {
 		t.Fatal(err)

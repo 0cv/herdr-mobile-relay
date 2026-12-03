@@ -27,6 +27,7 @@ type fakeBlock struct {
 	sessionID, windowID, label, creator, placement string
 	foreground                                     *Process
 	records                                        []StatusRecord
+	resume                                         []resumeRecord
 	closedDuringRead                               bool
 }
 
@@ -48,6 +49,7 @@ type fakeWatcher struct {
 }
 
 func newFakeRex(t *testing.T) (*fakeRex, string) {
+	t.Setenv("HOME", t.TempDir())
 	f := &fakeRex{t: t, blocks: map[string]*fakeBlock{}}
 	return f, serve(t, f.handle)
 }
@@ -111,13 +113,16 @@ func (f *fakeRex) answer(s fakeServer, method string, payload map[string]any) (a
 			}
 		}
 		return map[string]any{"blocks": blocks}, ""
-	case TerminalCreator + ".process", TerminalCreator + ".program_status":
+	case TerminalCreator + ".process", TerminalCreator + ".program_status", TerminalCreator + ".program_resume_records":
 		b := f.blocks[payload["block_id"].(string)]
 		if b == nil || b.sessionID != sessionID || b.closedDuringRead {
 			return nil, "not_found"
 		}
 		if method == TerminalCreator+".process" {
 			return map[string]any{"foreground": b.foreground}, ""
+		}
+		if method == TerminalCreator+".program_resume_records" {
+			return map[string]any{"records": b.resume}, ""
 		}
 		return map[string]any{"records": b.records}, ""
 	}

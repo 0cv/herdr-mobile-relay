@@ -84,6 +84,8 @@ func TestEnrichHermesSessions(t *testing.T) {
 	processes.pid++
 	check("hermes", "", "")
 	processes.pid--
+	s.cfg.Backend = "rex"
+	check("hermes", "", "session")
 	s.cfg.Backend = "herdr"
 	calls := processes.calls
 	check("hermes", "", "")
