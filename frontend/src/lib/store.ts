@@ -69,6 +69,7 @@ import {
   normalizeAgentInventory,
   normalizeAgentTargetFields,
   normalizeHerdrStatus,
+  productName,
   normalizePushPolicy,
   normalizeSlashCommandCatalog,
   normalizeWorkspace,
@@ -1487,7 +1488,7 @@ class RelayStore {
     if (protocolError && !allowProtocolMismatch) return Promise.reject(new CommandError(protocolError));
     if (INVENTORY_REQUIRED_COMMANDS[String(payload.type)] && connection.inventory.state !== 'ready') {
       return Promise.reject(new CommandError(
-        connection.inventory.message || 'Herdr agent inventory is not ready on this computer',
+        connection.inventory.message || `${productName(connection.herdrStatus)} agent inventory is not ready on this computer`,
       ));
     }
     if (signal?.aborted) {

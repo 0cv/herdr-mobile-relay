@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { productName } from '$lib/wire-normalizers';
   import SettingsSearch from '$components/SettingsSearch.svelte';
   import { settingsUpdateLabel } from '$lib/update-reload';
   import { copyText } from '$lib/clipboard';
@@ -541,7 +542,6 @@
         {@const gateways = currentRelay.gatewayUrls || []}
         {@const connectionPath = relayPathLabel(connection, currentRelay)}
         {@const herdr = connection?.herdrStatus}
-        {@const herdrFeatureWarnings = herdrWarnings(herdr?.features)}
         <article class="relay-row">
           <StatusMark {...mark} label={inventoryPending ? undefined : `${relay.label} relay ${mark.label}`} />
           <div class="relay-info">
@@ -577,22 +577,27 @@
             {#if inventoryPending}
               <small class="warning" role="status">
                 {connection?.inventory.state === 'error'
-                  ? connection.inventory.message || 'Herdr agent inventory unavailable.'
-                  : 'Loading Herdr agent inventory…'}
+                  ? connection.inventory.message || `${productName(herdr)} agent inventory unavailable.`
+                  : `Loading ${productName(herdr)} agent inventory…`}
               </small>
             {/if}
             {#if version}<small class:warning={version.tone === 'warning'} title={version.title}>{version.label}</small>{/if}
-            <small>
-              <span>Herdr client: {herdr?.installed_client_version || 'unknown'}</span>
-              <span>
-                Herdr server: {herdr?.server_version || 'unavailable/unknown'}
-                {#if herdr?.server_protocol_known} · protocol {herdr.server_protocol}{/if}
-                {#if herdr?.endpoint_protocol_generation} · endpoint generation {herdr.endpoint_protocol_generation}{/if}
-              </span>
-            </small>
-            <small>Herdr 0.9.0 recommended.</small>
-            {#if herdrFeatureWarnings}
-              <small class="warning herdr-feature-warning" role="status">{herdrFeatureWarnings}</small>
+            {#if herdr?.product === 'rex'}
+              <small>Rex server: {herdr.server_version || 'unknown'}</small>
+            {:else}
+              {@const herdrFeatureWarnings = herdrWarnings(herdr?.features)}
+              <small>
+                <span>Herdr client: {herdr?.installed_client_version || 'unknown'}</span>
+                <span>
+                  Herdr server: {herdr?.server_version || 'unavailable/unknown'}
+                  {#if herdr?.server_protocol_known} · protocol {herdr.server_protocol}{/if}
+                  {#if herdr?.endpoint_protocol_generation} · endpoint generation {herdr.endpoint_protocol_generation}{/if}
+                </span>
+              </small>
+              <small>Herdr 0.9.0 recommended.</small>
+              {#if herdrFeatureWarnings}
+                <small class="warning herdr-feature-warning" role="status">{herdrFeatureWarnings}</small>
+              {/if}
             {/if}
             <small class:warning={update.warning} role="status">{update.label}</small>
             {#if update.detail}<small class:warning={update.warning} title={update.detail}>{update.detail}</small>{/if}

@@ -451,6 +451,7 @@ export interface HerdrFeatureStatus {
 }
 
 export interface HerdrStatus {
+  product: 'rex' | 'herdr';
   installed_client_version: string;
   server_version: string;
   server_protocol: number;

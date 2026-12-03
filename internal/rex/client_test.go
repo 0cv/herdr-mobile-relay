@@ -15,6 +15,46 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 )
 
+func TestCapabilityVersionRefresh(t *testing.T) {
+	f, path := newFakeRex(t)
+	version := "0.1.0-preview.25"
+	f.operation = func(method string, _ map[string]any) (any, string) {
+		if method != "server.version" {
+			t.Errorf("unexpected method %s", method)
+		}
+		if version == "" {
+			return nil, "unavailable"
+		}
+		return map[string]string{"rex_version": version}, ""
+	}
+	c := New(path)
+	if s := c.CapabilityStatus(); s.Product != "rex" || s.ServerVersion != "" {
+		t.Fatalf("initial status: %+v", s)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	updates := make(chan herdr.ServerStatus, 4)
+	c.SetCapabilityChangeCallback(func(s herdr.ServerStatus) {
+		select {
+		case updates <- s:
+		case <-ctx.Done():
+		}
+	})
+	go func() { defer close(done); c.RunCapabilityRefresh(ctx, time.Millisecond) }()
+	for i, want := range []string{version, "0.2.0", ""} {
+		f.update(func() { version = want })
+		select {
+		case s := <-updates:
+			if s.ServerVersion != want || s.Generation != uint64(i+1) || !reflect.DeepEqual(s, c.CapabilityStatus()) {
+				t.Fatalf("update: %+v", s)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("no update for %q", want)
+		}
+	}
+}
+
 type fakeWindow struct{ id, label string }
 
 type fakeSession struct {

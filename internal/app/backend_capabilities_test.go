@@ -15,7 +15,11 @@ func TestCoreBackendCapabilities(t *testing.T) {
 	s.cfg.Backend = "hc"
 	want := s.effectiveCapabilitiesFor(herdr.ServerStatus{})
 	want = append(want, "agent_launch", "tab_rename", "tab_reorder", "pane_realtime_delta", "manual_terminal_input", "secret_input", "workspace_rename", "workspace_reorder", "workspace_reorder_block")
-	got := s.effectiveCapabilitiesFor(hc.New("/nonexistent/core.sock").CapabilityStatus())
+	status := hc.New("/nonexistent/core.sock").CapabilityStatus()
+	if status.Product != "" {
+		t.Fatalf("core product = %q", status.Product)
+	}
+	got := s.effectiveCapabilitiesFor(status)
 	if !slices.Contains(got, "conversation_edit_diffs") {
 		t.Fatal("core did not advertise edit previews")
 	}
@@ -46,7 +50,11 @@ func TestTUIBackendCapabilities(t *testing.T) {
 	slices.Sort(want)
 	assertCapabilities := func(stage string) {
 		t.Helper()
-		got := s.effectiveCapabilitiesFor(client.CapabilityStatus())
+		status := client.CapabilityStatus()
+		if status.Product != "" {
+			t.Fatalf("TUI product = %q", status.Product)
+		}
+		got := s.effectiveCapabilitiesFor(status)
 		slices.Sort(got)
 		if !slices.Equal(got, want) {
 			t.Fatalf("%s capabilities = %v, want %v", stage, got, want)

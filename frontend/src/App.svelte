@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { productName } from '$lib/wire-normalizers';
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import ActivityDetail from '$components/ActivityDetail.svelte';
@@ -574,7 +575,7 @@
     </main>
   {:else if $currentView.view === 'terminal' && activeAgent && activeConnection?.status === 'connected' && activeConnection.inventory.state !== 'ready'}
     <main class="page terminal-loading" aria-label="Agent inventory unavailable">
-      <p role="alert">{activeConnection.inventory.message || 'This computer’s Herdr agent inventory is not ready.'}</p>
+      <p role="alert">{activeConnection.inventory.message || `This computer’s ${productName(activeConnection.herdrStatus)} agent inventory is not ready.`}</p>
       <Button onclick={() => replaceView({ view: 'agents' })}>Back to agents</Button>
     </main>
   {:else if $currentView.view === 'terminal' && activeAgent}
