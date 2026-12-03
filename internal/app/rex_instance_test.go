@@ -53,10 +53,14 @@ func TestRexInstanceDefaults(t *testing.T) {
 	unsupported := []string{
 		"self_update", "app_deploy", "pi_integration", "agent_launch", "workspace_management",
 		"worktree_management", "workspace_rename", "workspace_reorder", "tab_rename", "tab_reorder",
-		"manual_terminal_input", "secret_input", "semantic_input", "pane_realtime_delta",
+		"secret_input", "semantic_input",
 		protocol.PaneSizeOptInCapability,
 	}
-	for _, capability := range s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus()) {
+	capabilities := s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus())
+	if !slices.Contains(capabilities, "pane_realtime_delta") || !slices.Contains(capabilities, "manual_terminal_input") {
+		t.Fatal("missing manual terminal input")
+	}
+	for _, capability := range capabilities {
 		if slices.Contains(unsupported, capability) {
 			t.Fatalf("Rex relay advertises %s", capability)
 		}

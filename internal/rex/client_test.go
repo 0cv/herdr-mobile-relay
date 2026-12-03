@@ -33,12 +33,13 @@ type fakeBlock struct {
 // fakeRex answers the control methods the backend uses from in-memory state
 // and sends events to connections attached with event_scope "all".
 type fakeRex struct {
-	t        *testing.T
-	mu       sync.Mutex
-	sessions []fakeSession
-	blocks   map[string]*fakeBlock
-	watchers []*fakeWatcher
-	dials    int
+	t         *testing.T
+	mu        sync.Mutex
+	sessions  []fakeSession
+	blocks    map[string]*fakeBlock
+	watchers  []*fakeWatcher
+	dials     int
+	operation func(string, map[string]any) (any, string)
 }
 
 type fakeWatcher struct {
@@ -119,6 +120,9 @@ func (f *fakeRex) answer(s fakeServer, method string, payload map[string]any) (a
 			return map[string]any{"foreground": b.foreground}, ""
 		}
 		return map[string]any{"records": b.records}, ""
+	}
+	if f.operation != nil {
+		return f.operation(method, payload)
 	}
 	f.t.Errorf("unexpected method %s", method)
 	return nil, "method_not_found"
@@ -366,6 +370,7 @@ func TestUnsupportedActionsNeverReachRex(t *testing.T) {
 		func() error { _, err := client.WorktreeCreate(ctx, "session:1", "feature", "main", ""); return err }(),
 		func() error { _, err := client.StartAgent(ctx, "claude", "claude", "", 0); return err }(),
 		client.WorkspaceClose(ctx, "session:1", false),
+		client.StopPane(ctx, "block:1"), client.SendSecret(ctx, "block:1", "secret"),
 		client.TabRename(ctx, "window:0000aaaa", "x"),
 	}
 	for _, err := range errs {

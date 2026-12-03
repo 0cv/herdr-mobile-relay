@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -19,6 +20,8 @@ const defaultCallTimeout = 15 * time.Second
 // control connection, so the Client holds no connection state.
 type Client struct {
 	socketPath string
+	inputMu    sync.Mutex
+	inputs     map[string]*paneQueue
 }
 
 func New(socketPath string) *Client {
@@ -240,28 +243,21 @@ func (c *Client) PaneGet(ctx context.Context, paneID string) (*herdr.Pane, error
 func (c *Client) PaneProcessInfoFresh(ctx context.Context, paneID string) (*herdr.PaneProcessInfo, error) {
 	ctx, cancel := withDefaultTimeout(ctx)
 	defer cancel()
-	conn, sessions, _, err := c.connect(ctx, "session")
+	t, err := c.openTerminal(ctx, paneID)
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
-	for _, s := range sessions {
-		var process struct {
-			Foreground *Process `json:"foreground"`
-		}
-		err := conn.CallBlock(ctx, s.SessionID, paneID, TerminalCreator+".process", nil, &process)
-		if gone(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		info := &herdr.PaneProcessInfo{PaneID: paneID}
-		if f := process.Foreground; f != nil {
-			info.ForegroundProcessGroupID = f.PID
-			info.ForegroundProcesses = []herdr.PaneProcess{{PID: f.PID, Name: f.Name, Cwd: f.Cwd}}
-		}
-		return info, nil
+	defer t.conn.Close()
+	var process struct {
+		Foreground *Process `json:"foreground"`
 	}
-	return nil, &herdr.CLIError{Code: "pane_not_found"}
+	if err := t.call(ctx, "process", nil, &process); err != nil {
+		return nil, err
+	}
+	info := &herdr.PaneProcessInfo{PaneID: paneID}
+	if f := process.Foreground; f != nil {
+		info.ForegroundProcessGroupID = f.PID
+		info.ForegroundProcesses = []herdr.PaneProcess{{PID: f.PID, Name: f.Name, Cwd: f.Cwd}}
+	}
+	return info, nil
 }

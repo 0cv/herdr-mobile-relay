@@ -65,42 +65,17 @@ func (c *Client) RenameAgent(context.Context, string, string) error { return uns
 
 func (c *Client) StopPane(context.Context, string) error { return unsupported() }
 
-func (c *Client) ReadPane(context.Context, string, int, string) (herdr.PaneRead, error) {
-	return herdr.PaneRead{}, unsupported()
-}
-
-func (c *Client) ReadPaneRecent(context.Context, string, int, string) (herdr.PaneRead, error) {
-	return herdr.PaneRead{}, unsupported()
-}
-
-func (c *Client) ReadPaneVisible(context.Context, string, int, string) (herdr.PaneRead, error) {
-	return herdr.PaneRead{}, unsupported()
-}
-
-func (c *Client) ProbePaneVisible(context.Context, string, int, string) ([]byte, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) SendKeys(context.Context, string, []string) error { return unsupported() }
-
-func (c *Client) SendText(context.Context, string, string) error { return unsupported() }
-
 func (c *Client) SendSecret(context.Context, string, string) error { return unsupported() }
-
-func (c *Client) Prompt(context.Context, string, string) error { return unsupported() }
-
-func (c *Client) SendInput(context.Context, string, herdr.PaneInput) error { return unsupported() }
-
-func (c *Client) SendLiteralKey(context.Context, string, string) error { return unsupported() }
 
 func (c *Client) IntegrationStatus(context.Context) ([]byte, error) { return []byte("{}"), nil }
 
 func (c *Client) Close() error { return nil }
 
-// CapabilityStatus supports no optional feature, so the phone offers none of
-// their actions.
 func (c *Client) CapabilityStatus() herdr.ServerStatus {
-	return herdr.ServerStatus{Features: map[string]herdr.FeatureEvidence{}}
+	return herdr.ServerStatus{Features: map[string]herdr.FeatureEvidence{
+		herdr.FeaturePaneRead:            {State: herdr.FeatureSupported, Reason: "Screen reads available"},
+		herdr.FeatureManualTerminalInput: {State: herdr.FeatureSupported, Reason: "Terminal input available"},
+	}}
 }
 
 func (c *Client) SetCapabilityChangeCallback(func(herdr.ServerStatus)) {}
