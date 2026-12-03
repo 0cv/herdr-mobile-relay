@@ -189,8 +189,7 @@ func New(cfg *config.Config, version, revision string, logger *slog.Logger) *Ser
 		poller.SetHostname(hostname)
 		poller.SetEventStatuses(true)
 		state.SetProduct("Rex", rex.StartHint)
-		// Without a provider the manager is unavailable, so Resize Session is not offered.
-		paneSizeM = panesize.NewManager(nil, logger)
+		paneSizeM = rex.NewPaneSizer(herdrClient.(*rex.Client))
 	default:
 		paneSizeM = panesize.NewManager(herdrClient, logger)
 	}

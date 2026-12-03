@@ -35,9 +35,6 @@ func TestRexInstanceDefaults(t *testing.T) {
 	if _, ok := s.herdrC.(*rex.Client); !ok {
 		t.Fatalf("backend: %T", s.herdrC)
 	}
-	if s.paneSizeM.Available() {
-		t.Fatal("Rex must not offer Resize Session")
-	}
 	if !s.poller.EventStatuses() {
 		t.Fatal("Rex status reports must reach the phone from the event stream")
 	}
@@ -54,9 +51,11 @@ func TestRexInstanceDefaults(t *testing.T) {
 		"self_update", "app_deploy", "pi_integration", "agent_launch", "workspace_management",
 		"worktree_management", "workspace_rename", "workspace_reorder", "tab_rename", "tab_reorder",
 		"secret_input", "semantic_input",
-		protocol.PaneSizeOptInCapability,
 	}
 	capabilities := s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus())
+	if !slices.Contains(capabilities, protocol.PaneSizeOptInCapability) {
+		t.Fatal("missing Resize Session")
+	}
 	if !slices.Contains(capabilities, "pane_realtime_delta") || !slices.Contains(capabilities, "manual_terminal_input") {
 		t.Fatal("missing manual terminal input")
 	}
