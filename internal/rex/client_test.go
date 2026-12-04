@@ -417,8 +417,7 @@ func TestUnsupportedActionsNeverReachRex(t *testing.T) {
 	errs := []error{
 		func() error { _, err := client.WorktreeCreate(ctx, "session:1", "feature", "main", ""); return err }(),
 		func() error { _, err := client.StartAgent(ctx, "claude", "claude", "", 0); return err }(),
-		client.WorkspaceClose(ctx, "session:1", false),
-		client.StopPane(ctx, "block:1"),
+		client.WorkspaceClose(ctx, "session:1", true),
 	}
 	for _, err := range errs {
 		if !herdr.IsRefused(err) || herdr.RefusalCode(err) != "unsupported_method" {

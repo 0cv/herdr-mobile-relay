@@ -10,16 +10,6 @@ func unsupported() error {
 	return &herdr.CLIError{Code: "unsupported_method", Message: "Not available on Rex"}
 }
 
-func (c *Client) LaunchTerminal(context.Context, []string, string, string, string, string, bool) (*herdr.Pane, bool, error) {
-	return nil, false, unsupported()
-}
-
-func (c *Client) WorkspaceCreate(context.Context, string, string) (*herdr.CreateResult, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) WorkspaceClose(context.Context, string, bool) error { return unsupported() }
-
 func (c *Client) WorktreeList(context.Context, string) (*herdr.WorktreeListResult, error) {
 	return nil, unsupported()
 }
@@ -36,10 +26,6 @@ func (c *Client) WorktreeRemove(context.Context, string, bool) (*herdr.WorktreeR
 	return nil, unsupported()
 }
 
-func (c *Client) TabCreate(context.Context, string, string, string) (*herdr.CreateResult, error) {
-	return nil, unsupported()
-}
-
 func (c *Client) PaneRun(context.Context, string, []string) error { return unsupported() }
 
 func (c *Client) AgentGet(context.Context, string) (*herdr.AgentInfo, error) {
@@ -51,8 +37,6 @@ func (c *Client) StartAgent(context.Context, string, string, string, int, ...str
 }
 
 func (c *Client) RenameAgent(context.Context, string, string) error { return unsupported() }
-
-func (c *Client) StopPane(context.Context, string) error { return unsupported() }
 
 func (c *Client) IntegrationStatus(context.Context) ([]byte, error) { return []byte("{}"), nil }
 
