@@ -722,25 +722,25 @@ test_teardown_ownership_and_dns_retention() {
     pass "teardown protects foreign state, removes recorded relays, and retains DNS diagnosis"
 }
 
-test_core_instance() {
+test_secondary_instance() {
     new_case
-    export HERDR_RELAY_BACKEND=hc
-    export HERDR_RELAY_ENV="$HOME/.config/herdr-mobile-relay-hc/relay.env"
-    export HERDR_STABLE_STATE_FILE="$HOME/.config/herdr-mobile-relay-hc/stable-setup.json"
-    export HERDR_STABLE_HOSTNAME=relay-workstation-hc.example.test
+    export HERDR_RELAY_BACKEND="$1"
+    export HERDR_RELAY_ENV="$HOME/.config/herdr-mobile-relay-$1/relay.env"
+    export HERDR_STABLE_STATE_FILE="$HOME/.config/herdr-mobile-relay-$1/stable-setup.json"
+    export HERDR_STABLE_HOSTNAME=relay-workstation-$1.example.test
     mkdir -p "$HOME/.cloudflared" "$HOME/.config/systemd/user"
     printf 'TUI config sentinel\n' > "$HOME/.cloudflared/config-herdr-mobile-relay.yml"
     printf 'TUI unit sentinel\n' > "$HOME/.config/systemd/user/herdr-mobile-relay.service"
     run_setup
-    [ "$STATUS" -eq 0 ] || { sed -n '1,240p' "$OUTPUT" >&2; fail "core stable setup"; }
-    assert_contains "$HOME/.config/herdr-mobile-relay-hc/cloudflared/config.yml" 'service: http://127.0.0.1:8377'
-    assert_contains "$STUB_LOG" 'herdr-mobile-relay-workstation-hc'
-    assert_contains "$STUB_LOG" 'relay-workstation-hc.example.test'
+    [ "$STATUS" -eq 0 ] || { sed -n '1,240p' "$OUTPUT" >&2; fail "$1 stable setup"; }
+    assert_contains "$HOME/.config/herdr-mobile-relay-$1/cloudflared/config.yml" "service: http://127.0.0.1:$2"
+    assert_contains "$STUB_LOG" "herdr-mobile-relay-workstation-$1"
+    assert_contains "$STUB_LOG" "relay-workstation-$1.example.test"
     assert_not_contains "$STUB_LOG" 'herdr-remote'
     assert_contains "$HOME/.cloudflared/config-herdr-mobile-relay.yml" 'TUI config sentinel'
     assert_contains "$HOME/.config/systemd/user/herdr-mobile-relay.service" 'TUI unit sentinel'
     unset HERDR_RELAY_BACKEND
-    pass "core provisions its own tunnel and config without TUI fallback"
+    pass "$1 provisions its own tunnel and config without TUI fallback"
 }
 
 test_core_refuses_old_release() {
@@ -761,8 +761,9 @@ test_core_refuses_old_release() {
     pass "core stable setup refuses an old relay release before changing anything"
 }
 
-echo "1..19"
-test_core_instance
+echo "1..20"
+test_secondary_instance hc 8377
+test_secondary_instance rex 8379
 test_core_refuses_old_release
 test_success_and_alternate_port
 test_refuses_tailscale

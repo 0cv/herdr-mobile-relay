@@ -10,6 +10,19 @@ sed '$d' "$REPO_DIR/install.sh" > "$WORK_DIR/install-functions.sh"
 # shellcheck source=/dev/null
 . "$WORK_DIR/install-functions.sh"
 
+(
+    export HOME="$WORK_DIR/home" XDG_CONFIG_HOME="$WORK_DIR/config" XDG_CACHE_HOME="$WORK_DIR/cache"
+    export HERDR_PLUGIN_CONFIG_DIR="$WORK_DIR/tui" HERDR_RELAY_BACKEND=rex
+    unset HERDR_RELAY_ENV
+    resolve_install_roots
+    test "$config_root" = "$XDG_CONFIG_HOME/herdr-mobile-relay-rex"
+    test "$cache_root" = "$XDG_CACHE_HOME/herdr-mobile-relay-rex"
+    HERDR_RELAY_ENV="$WORK_DIR/custom/relay.env"
+    resolve_install_roots
+    test "$config_root" = "$WORK_DIR/custom"
+    if (HERDR_RELAY_BACKEND=invalid resolve_install_roots); then exit 1; fi
+)
+
 release_json='{
   "assets": [{
     "url": "https://api.github.com/repos/0cv/herdr-mobile-relay/releases/assets/123",

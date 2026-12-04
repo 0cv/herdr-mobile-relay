@@ -414,6 +414,8 @@ wait_for_agent_readiness() {
             echo "✗ The relay is running, but Herdr agent inventory is unavailable." >&2
             if [ "$HERDR_RELAY_BACKEND" = hc ]; then
                 echo "  Start herdr-app or run hc server start for the selected core session." >&2
+            elif [ "$HERDR_RELAY_BACKEND" = rex ]; then
+                echo "  Open Rex and check REX_SERVER." >&2
                 return 1
             fi
             case "$(cat "$LOCAL_HEALTH_FILE" 2>/dev/null || true)" in
@@ -493,7 +495,7 @@ require_supported_platform
 assert_service_env_matches "$ENV_FILE"
 export HERDR_RELAY_ENV="$ENV_FILE"
 
-require_core_relay_release || exit 1
+require_backend_release || exit 1
 if ! "$SCRIPT_DIR/setup.sh" --install-missing; then
     echo "✗ Prerequisite setup did not complete." >&2
     exit 1

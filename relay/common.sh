@@ -96,19 +96,30 @@ relay_binary() {
     printf '%s\n' "$binary"
 }
 
-# Releases before herdr-core support silently ignore HERDR_RELAY_BACKEND=hc and
-# serve the Herdr TUI instead. Only newer ones list "hc" in `version --json`.
+relay_backend_name() {
+    case "$HERDR_RELAY_BACKEND" in
+        hc) echo herdr-core ;;
+        rex) echo Rex ;;
+        *) echo "the Herdr TUI" ;;
+    esac
+}
+
+# Older releases may silently serve the TUI instead of the requested backend.
 # A missing release passes here: setup installs one, and later steps report it.
-require_core_relay_release() {
+require_backend_release() {
     local binary identity
 
-    [ "$HERDR_RELAY_BACKEND" = hc ] || return 0
+    [ "$HERDR_RELAY_BACKEND" != herdr ] || return 0
     binary="$(relay_binary 2>/dev/null)" || return 0
     identity="$("$binary" version --json 2>/dev/null)" || identity=""
     case "$identity" in
-        *'"backends":'*'"hc"'*) return 0 ;;
+        *'"backends":'*"\"$HERDR_RELAY_BACKEND\""*) return 0 ;;
     esac
-    echo "✗ The installed relay release ($(json_string_field "$identity" version)) cannot serve herdr-core." >&2
+    echo "✗ The installed relay release ($(json_string_field "$identity" version)) cannot serve $(relay_backend_name)." >&2
+    if [ "$HERDR_RELAY_BACKEND" = rex ]; then
+        echo "  Install the latest release first (herdr plugin install 0cv/herdr-mobile-relay, or install.sh), then retry." >&2
+        return 1
+    fi
     echo "  Install 0.25.0 or newer first (herdr plugin install 0cv/herdr-mobile-relay, or install.sh), then retry." >&2
     return 1
 }
@@ -902,10 +913,10 @@ ensure_relay_env() {
     # so no child of this shell (npx, wrangler, node, cloudflared) inherits it.
     unset GH_TOKEN GITHUB_TOKEN
 
-    if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+    if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
         umask 077
         prepare_core_directory "$(dirname "$env_file")"
-        prepare_core_directory "${XDG_CACHE_HOME:-$HOME/.cache}/herdr-mobile-relay-hc"
+        prepare_core_directory "${XDG_CACHE_HOME:-$HOME/.cache}/$RELAY_INSTANCE_NAME"
     fi
     if [ ! -f "$env_file" ]; then
         umask 077
@@ -923,12 +934,13 @@ ensure_relay_env() {
     if [ -n "$cloudflared_config" ]; then
         append_env_default "$env_file" CLOUDFLARED_CONFIG "$cloudflared_config"
     fi
-    if [ "$HERDR_RELAY_BACKEND" = hc ]; then
-        append_env_default "$env_file" HERDR_RELAY_BACKEND hc
+    if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
+        append_env_default "$env_file" HERDR_RELAY_BACKEND "$HERDR_RELAY_BACKEND"
         append_env_default "$env_file" HERDR_RELAY_PORT "$HERDR_RELAY_PORT"
         append_env_default "$env_file" HERDR_RELAY_PLUGIN_PORT "$HERDR_RELAY_PLUGIN_PORT"
-        local key
-        for key in HC_SOCKET_PATH HC_SOCKET HC_SESSION; do
+        local key keys=(HC_SOCKET_PATH HC_SOCKET HC_SESSION)
+        if [ "$HERDR_RELAY_BACKEND" = rex ]; then keys=(REX_SERVER); fi
+        for key in "${keys[@]}"; do
             if [ "${!key+x}" = x ]; then
                 append_env_default "$env_file" "$key" "${!key}"
             fi
@@ -1024,6 +1036,8 @@ wait_for_relay_health() {
 
     if [ "$HERDR_RELAY_BACKEND" = hc ]; then
         echo "Start herdr-app or run hc server start for the selected HC_SESSION, then retry." >&2
+    elif [ "$HERDR_RELAY_BACKEND" = rex ]; then
+        echo "Open Rex and check REX_SERVER, then retry." >&2
     fi
     return 1
 }
@@ -1149,6 +1163,9 @@ host_label() {
 relay_host_label() {
     if [ "$HERDR_RELAY_BACKEND" = hc ]; then
         printf '%s (core)\n' "$(host_label)"
+        return
+    elif [ "$HERDR_RELAY_BACKEND" = rex ]; then
+        printf '%s (rex)\n' "$(host_label)"
         return
     fi
     host_label
@@ -1985,8 +2002,8 @@ resolve_relay_instance() {
     HERDR_RELAY_BACKEND="${selected:-${recorded:-herdr}}"
     case "$HERDR_RELAY_BACKEND" in
         herdr) RELAY_INSTANCE_SUFFIX="" ;;
-        hc) RELAY_INSTANCE_SUFFIX="-hc" ;;
-        *) echo "HERDR_RELAY_BACKEND must be herdr or hc." >&2; return 1 ;;
+        hc|rex) RELAY_INSTANCE_SUFFIX="-$HERDR_RELAY_BACKEND" ;;
+        *) echo "HERDR_RELAY_BACKEND must be herdr, hc or rex." >&2; return 1 ;;
     esac
     RELAY_INSTANCE_NAME="herdr-mobile-relay$RELAY_INSTANCE_SUFFIX"
     RELAY_SYSTEMD_LABEL="$RELAY_INSTANCE_NAME.service"
@@ -1995,20 +2012,24 @@ resolve_relay_instance() {
     RELAY_CLOUDFLARED_CONFIG="$HOME/.cloudflared/config-$RELAY_INSTANCE_NAME.yml"
     RELAY_DEFAULT_PORT=8375
     RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-8443}"
-    if [ "$HERDR_RELAY_BACKEND" = hc ]; then
-        export HERDR_RELAY_ENV="${HERDR_RELAY_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-mobile-relay-hc/relay.env}"
+    if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
+        export HERDR_RELAY_ENV="${HERDR_RELAY_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/$RELAY_INSTANCE_NAME/relay.env}"
         recorded="$(env_file_value "$HERDR_RELAY_ENV" HERDR_RELAY_BACKEND)"
-        if [ -n "$recorded" ] && [ "$recorded" != hc ]; then
-            echo "Core relay requires its own hc environment: $HERDR_RELAY_ENV" >&2
+        if [ -n "$recorded" ] && [ "$recorded" != "$HERDR_RELAY_BACKEND" ]; then
+            echo "The $(relay_backend_name) relay requires its own environment: $HERDR_RELAY_ENV" >&2
             return 1
         fi
         RELAY_DEFAULT_PORT=8377
         RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-8444}"
-        export HERDR_RELAY_PORT="${HERDR_RELAY_PORT:-8377}"
-        export HERDR_RELAY_PLUGIN_PORT="${HERDR_RELAY_PLUGIN_PORT:-8378}"
+        if [ "$HERDR_RELAY_BACKEND" = rex ]; then
+            RELAY_DEFAULT_PORT=8379
+            RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-8445}"
+        fi
+        export HERDR_RELAY_PORT="${HERDR_RELAY_PORT:-$RELAY_DEFAULT_PORT}"
+        export HERDR_RELAY_PLUGIN_PORT="${HERDR_RELAY_PLUGIN_PORT:-$((RELAY_DEFAULT_PORT + 1))}"
         unset HERDR_SOCKET_PATH HERDR_PLUGIN_CONFIG_DIR
         if [ -n "$(gateway_urls "$HERDR_RELAY_ENV")" ]; then
-            echo "WebRTC gateway transport is not supported for herdr-core; use Tailscale or Cloudflare." >&2
+            echo "WebRTC gateway transport is not supported for $(relay_backend_name); use Tailscale or Cloudflare." >&2
             return 1
         fi
     fi
@@ -2016,8 +2037,8 @@ resolve_relay_instance() {
 }
 
 require_tui_backend() {
-    if [ "$HERDR_RELAY_BACKEND" = hc ]; then
-        echo "This command is TUI-only; use the relay scripts directly for herdr-core." >&2
+    if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
+        echo "This command is TUI-only; use the relay scripts directly for $(relay_backend_name)." >&2
         return 1
     fi
 }

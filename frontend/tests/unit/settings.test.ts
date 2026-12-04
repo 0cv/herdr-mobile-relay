@@ -180,6 +180,21 @@ describe('settings relay status', () => {
     await waitFor(() => expect(screen.getByText('Push: synced')).toBeInTheDocument());
   });
 
+  it('names Rex in server and inventory status without Herdr advice', async () => {
+    render(SettingsView);
+    const socket = MockWebSocket.instances[0];
+    socket.open();
+    const status = { product: 'rex', features: { ordinary_json: { state: 'unknown', reason: 'timeout' } } };
+    socket.message({ type: 'push_config', protocol: 3, herdr_status: status, inventory: { state: 'starting' } });
+    expect(await screen.findByText('Rex server: unknown')).toBeVisible();
+    expect(screen.getByText('Loading Rex agent inventory…')).toBeVisible();
+    socket.message({ type: 'herdr_status', status: { ...status, generation: 1, server_version: '0.1.0-preview.25' } });
+    socket.message({ type: 'inventory_status', state: 'error' });
+    expect(await screen.findByText('Rex server: 0.1.0-preview.25')).toBeVisible();
+    expect(screen.getByText('Rex agent inventory unavailable.')).toBeVisible();
+    expect(screen.queryByText(/Herdr client:|Herdr server:|Herdr 0.9.0 recommended|Herdr API:/)).not.toBeInTheDocument();
+  });
+
   it('shows installed client and running server compatibility separately', async () => {
     render(SettingsView);
     const socket = MockWebSocket.instances[0];

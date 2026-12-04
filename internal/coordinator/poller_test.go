@@ -359,3 +359,28 @@ func TestRunEventsRefreshesSnapshotAfterDroppedStream(t *testing.T) {
 		t.Fatalf("requests = %v, want 7", got)
 	}
 }
+
+func TestEventStatusesApplyOnlyWhenEnabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			client := newFakeBackend()
+			client.panes = []herdr.Pane{{ID: "pane-1", TabID: "tab-1", WorkspaceID: "w1", Agent: "claude", Status: "working"}}
+			state := testState()
+			poller := NewPoller(client, state, time.Second, testLogger())
+			poller.SetEventStatuses(enabled)
+			ctx := context.Background()
+			poller.commitEventTopology(ctx, herdr.TopologySnapshot{}, state.RevisionCounter())
+
+			client.update(func(b *fakeBackend) { b.panes[0].Status = "blocked" })
+			poller.commitEventTopology(ctx, herdr.TopologySnapshot{}, state.RevisionCounter())
+			agent, _ := state.Agent("pane-1")
+			want := "working"
+			if enabled {
+				want = "blocked"
+			}
+			if agent.Status != want {
+				t.Fatalf("status after an event read = %q, want %q", agent.Status, want)
+			}
+		})
+	}
+}

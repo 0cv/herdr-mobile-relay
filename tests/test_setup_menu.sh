@@ -7,6 +7,7 @@ trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=lib.sh
 . "$REPO_DIR/tests/lib.sh"
 unset HERDR_BIN_PATH
+unset REX_SERVER XDG_RUNTIME_DIR
 export HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/data"
 export HERDR_PLUGIN_CONFIG_DIR="$WORK/plugin" HERDR_RELAY_ENV="$WORK/config/relay.env"
 export HERDR_RELEASE_ROOT="$WORK/releases" HERDR_RELAY_BIN="$WORK/bin/herdr-mobile-relay"
@@ -299,6 +300,19 @@ export HERDR_RELAY_PORT=9999 HERDR_GATEWAY_URL=wss://tui.example.test HERDR_TAIL
 output="$(menu '1\n2\nq\n')"
 expect "$output" "BACKEND: hc env=$CORE_ENV plugin="$'\n'
 unset HERDR_RELAY_PORT HERDR_GATEWAY_URL HERDR_TAILSCALE_PORT
+
+printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/rex"
+chmod +x "$WORK/bin/rex"
+output="$(menu '2\n2\n1\nq\n')"
+expect "$output" '  2. Rex'
+expect "$output" 'Tailscale - Rex relay'
+expect "$output" "BACKEND: rex env=$XDG_CONFIG_HOME/herdr-mobile-relay-rex/relay.env plugin="
+reject "$output" 'WebRTC'
+rm "$WORK/bin/rex"
+
+# Inside a Rex terminal the CLI may be missing, but REX_SERVER names the server.
+output="$(REX_SERVER="unix://$WORK/rex.sock" menu 'q\n')"
+expect "$output" '  2. Rex'
 
 # TUI and core detected: the target question comes first.
 : > "$HERDR_RELAY_ENV"

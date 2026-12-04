@@ -5,6 +5,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Pair a Rex relay over Tailscale or Cloudflare to see agent status, read terminal
+  screens and scrollback, answer prompts, read Conversation, and resize terminals
+  to the phone with Resize Session. See the [Rex guide](docs/rex.md).
+
 ### Fixed
 
 - Claude Code approvals that show the command between dashed lines, as in

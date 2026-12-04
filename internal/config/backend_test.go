@@ -9,13 +9,14 @@ import (
 )
 
 func TestBackendDefaults(t *testing.T) {
-	for _, backend := range []string{"herdr", "hc"} {
+	for _, backend := range []string{"herdr", "hc", "rex"} {
 		t.Run(backend, func(t *testing.T) {
 			isolateLoadEnvironment(t)
-			if backend == "hc" {
+			if backend != "herdr" {
 				t.Setenv("HERDR_RELAY_BACKEND", backend)
 				t.Setenv("HERDR_SOCKET_PATH", "/stale/tui.sock")
 				t.Setenv("HERDR_PLUGIN_CONFIG_DIR", "/tui/plugin")
+				t.Setenv("REX_SERVER", "unix:///rex/server.sock")
 			}
 			cfg, err := Load()
 			if err != nil {
@@ -27,6 +28,11 @@ func TestBackendDefaults(t *testing.T) {
 				name += "-hc"
 				port = 8377
 				socket = coreSocketPath(filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
+			}
+			if backend == "rex" {
+				name += "-rex"
+				port = 8379
+				socket = "/rex/server.sock"
 			}
 			if cfg.Backend != backend || cfg.Port != port || cfg.PluginPort != port+1 ||
 				cfg.SocketPath != socket || cfg.RuntimeDir != filepath.Join(cfg.ConfigHome, name) ||
@@ -70,7 +76,7 @@ func TestInvalidBackend(t *testing.T) {
 	isolateLoadEnvironment(t)
 	t.Setenv("HERDR_RELAY_BACKEND", "other")
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "HERDR_RELAY_BACKEND") || !strings.Contains(err.Error(), "herdr or hc") {
+	if err == nil || !strings.Contains(err.Error(), "HERDR_RELAY_BACKEND") || !strings.Contains(err.Error(), "herdr, hc or rex") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

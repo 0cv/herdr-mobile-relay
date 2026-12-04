@@ -78,6 +78,8 @@ func TestEnrichGrokSessions(t *testing.T) {
 	processes.pid++
 	check("grok-build", "", "")
 	processes.pid--
+	s.cfg.Backend = "rex"
+	check("grok", "", "session")
 	s.cfg.Backend = "herdr"
 	calls := processes.calls
 	check("grok-build", "", "")

@@ -101,8 +101,8 @@ func TestCommandBoundaries(t *testing.T) {
 		if record.Version == "" || record.Revision == "" || record.Target == "" {
 			t.Errorf("version JSON has an empty field: %#v", record)
 		}
-		if !slices.Equal(record.Backends, []string{"herdr", "hc"}) {
-			t.Errorf("backends = %v, want [herdr hc]", record.Backends)
+		if !slices.Equal(record.Backends, []string{"herdr", "hc", "rex"}) {
+			t.Errorf("backends = %v, want [herdr hc rex]", record.Backends)
 		}
 	})
 }

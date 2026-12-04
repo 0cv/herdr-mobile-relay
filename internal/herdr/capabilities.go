@@ -46,6 +46,7 @@ type FeatureEvidence struct {
 }
 
 type ServerStatus struct {
+	Product                    string                     `json:"product,omitempty"`
 	OneStepLaunch              bool                       `json:"-"`
 	InstalledClientVersion     string                     `json:"installed_client_version,omitempty"`
 	ServerVersion              string                     `json:"server_version,omitempty"`

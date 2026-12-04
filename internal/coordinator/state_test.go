@@ -44,6 +44,20 @@ func TestInventoryFailureReportsServerNotRunning(t *testing.T) {
 	}
 }
 
+func TestInventoryFailureNamesTheConfiguredProduct(t *testing.T) {
+	state := testState()
+	state.SetProduct("Rex", "Open Rex or run `rex server start`.")
+	state.MarkInventoryFailure(herdr.ErrServerNotRunning)
+	if status := state.InventoryStatus(); status["error_code"] != "server_not_running" ||
+		status["message"] != "Rex is not running on this computer. Open Rex or run `rex server start`." {
+		t.Fatalf("inventory status = %+v, want the Rex start hint", status)
+	}
+	state.MarkInventoryFailure(errors.New("offline"))
+	if status := state.InventoryStatus(); status["message"] != "Unable to read the current Rex agent inventory." {
+		t.Fatalf("inventory status = %+v, want a generic Rex error", status)
+	}
+}
+
 func TestTopologyChurnMarksInventoryDegraded(t *testing.T) {
 	state := testState()
 	state.CommitInventory([]*AgentState{{PaneID: "pane-1", Status: "working"}}, 0)

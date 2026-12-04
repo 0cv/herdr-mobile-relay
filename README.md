@@ -44,9 +44,10 @@ Choose a path:
 
 Each path then lists only its own actions; **b** goes back.
 
-On a computer that also runs herdr-app, the menu first asks whether the phone
-should control the Herdr TUI, herdr-app (core), or both, and shows each relay's
-status. [Core setup →](docs/herdr-core.md#with-the-setup-menu)
+On a computer that also runs herdr-app or Rex, the menu first asks which relay
+the phone should control (the Herdr TUI, herdr-app (core) or Rex) and shows
+each relay's status. [Core setup →](docs/herdr-core.md#with-the-setup-menu) ·
+[Rex setup →](docs/rex.md)
 
 To reopen the main setup menu later:
 
@@ -104,6 +105,12 @@ download `install.sh` from this repository at tag `v0.28.0` and run
 `sh install.sh 0.28.0`; it downloads and verifies the release bundle and prints
 the command that opens the same menu. Core pairs over Tailscale or Cloudflare;
 see the [core guide](docs/herdr-core.md).
+
+## Rex compatibility
+
+Monitor and answer agents running in Rex terminals from your phone. Pair the
+Rex relay over Tailscale or Cloudflare; it appears as `<hostname> (rex)` beside
+your other computers. See [Rex setup and supported agents](docs/rex.md).
 
 ## What you get
 

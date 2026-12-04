@@ -27,7 +27,7 @@ case "$1" in
                 [ -z "${HERDR_TAILSCALE_BIN:-}" ] || { echo 'HERDR_TAILSCALE_BIN must be an absolute executable' >&2; exit 3; } ;;
         esac ;;
     version) if [ "${OLD_RELAY:-}" = 1 ]; then echo '{"version":"v","revision":"r"}'
-        else echo '{"version":"v","revision":"r","backends":["herdr","hc"]}'; fi ;;
+        else echo '{"version":"v","revision":"r","backends":["herdr","hc","rex"]}'; fi ;;
     setup-fragment) [ "${FAIL_LINK:-}" != 1 ] || exit 8
         printf 'token=%s&relay=%s\n' "$2" "$4" ;;
     normalize-origin) printf '%s\n' "${@: -1}" ;;
@@ -341,6 +341,17 @@ run tailscale-off.sh
 grep -q 'systemctl --user disable --now' "$FAKE_LOG" || grep -q 'systemctl --user stop' "$FAKE_LOG"
 assert_absent '^HERDR_TAILSCALE_PORT=' "$HERDR_RELAY_ENV"
 if command -v script >/dev/null 2>&1; then
+    (
+        export HERDR_RELAY_BACKEND=rex HERDR_RELAY_ENV="$HOME/rex/relay.env"
+        unset HERDR_GATEWAY_URL HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT
+        : > "$FAKE_LOG"
+        ({ printf 'y\n'; /bin/sleep 1; } | tty_setup) > "$WORK/out" 2>&1
+        grep -q 'serve --bg --port 8445 --relay-port 8379' "$FAKE_LOG"
+        test -f "$HOME/.config/systemd/user/herdr-mobile-relay-rex.service"
+        run setup-link.sh
+        run tailscale-off.sh
+        grep -q 'tailscale off --port 8445 --relay-port 8379' "$FAKE_LOG"
+    )
     export HERDR_RELAY_BACKEND=hc HERDR_RELAY_ENV="$HOME/core/relay.env"
     unset HERDR_GATEWAY_URL HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT
     mkdir -p "$HOME/.config/systemd/user"

@@ -21,7 +21,7 @@ func (s *Server) recordPiIntegrationFailures(state piintegration.State) {
 }
 
 func (s *Server) refreshPiIntegration() {
-	if s.cfg.Backend == "hc" || s.piIntegration == nil {
+	if !s.cfg.TUI() || s.piIntegration == nil {
 		return
 	}
 	s.recordPiIntegrationFailures(s.piIntegration.Refresh())
@@ -55,8 +55,8 @@ func (s *Server) handlePiIntegration(ctx context.Context, client *transport.Clie
 	if changing {
 		reply = s.auditedReply(client, inbound, "")
 	}
-	if changing && s.cfg.Backend == "hc" {
-		reply.fail("Pi integration is managed by the TUI relay, not the hc backend")
+	if changing && !s.cfg.TUI() {
+		reply.fail("Pi integration is only managed by the Herdr TUI relay")
 		return
 	}
 	if s.piIntegration == nil || herdr.CheckDispatch(ctx) != nil {
