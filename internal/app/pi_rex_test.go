@@ -12,6 +12,10 @@ import (
 )
 
 func TestRexPiSessionAndCatalog(t *testing.T) {
+	bun, err := exec.LookPath("bun")
+	if err != nil {
+		t.Skip("Bun required for cross-runtime integration")
+	}
 	socket := testPiHerdrSocket(t)
 	instance, err := pibridge.Instance(socket)
 	if err != nil {
@@ -20,7 +24,7 @@ func TestRexPiSessionAndCatalog(t *testing.T) {
 	directory := pibridge.Directory(instance)
 	defer os.RemoveAll(directory)
 	const pane = "block:12345678-1234-abcd-abcd-123456789abc"
-	cmd := exec.CommandContext(t.Context(), "bun", "../../tests/fixtures/pi-bridge-server.mjs", instance, pane, "session", directory)
+	cmd := exec.CommandContext(t.Context(), bun, "../../tests/fixtures/pi-bridge-server.mjs", instance, pane, "session", directory)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
