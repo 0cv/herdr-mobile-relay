@@ -2,6 +2,7 @@ package rex
 
 import (
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/0cv/herdr-mobile-relay/internal/agentkind"
@@ -10,11 +11,13 @@ import (
 const TerminalCreator = "com.superlogical.terminal"
 
 type Process struct {
-	PID    int    `json:"pid"`
-	Name   string `json:"name"`
-	Argv0  string `json:"argv0"`
-	Script string `json:"script"`
-	Cwd    string `json:"cwd"`
+	Path        string `json:"path"`
+	InvokedPath string `json:"invoked_path"`
+	PID         int    `json:"pid"`
+	Name        string `json:"name"`
+	Argv0       string `json:"argv0"`
+	Script      string `json:"script"`
+	Cwd         string `json:"cwd"`
 }
 
 type StatusRecord struct {
@@ -44,6 +47,13 @@ func AgentKind(foreground *Process, records []StatusRecord) (kind, source string
 	for _, r := range records {
 		if kind := agentkind.Of(r.App); kind != "" {
 			return kind, "status"
+		}
+	}
+	if foreground != nil {
+		for _, path := range []string{foreground.Path, foreground.InvokedPath} {
+			if strings.Contains("/"+path, "/.hermes/") {
+				return "hermes", "path"
+			}
 		}
 	}
 	return "", ""

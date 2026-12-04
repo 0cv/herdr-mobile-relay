@@ -10,9 +10,16 @@ project follows [Semantic Versioning](https://semver.org/).
 - Pair a Rex relay over Tailscale or Cloudflare to see agent status, read terminal
   screens and scrollback, answer prompts, read Conversation, and resize terminals
   to the phone with Resize Session. See the [Rex guide](docs/rex.md).
+- On Rex, create, rename, reorder and close workspaces and tabs, start, stop and
+  clear agents, send passwords, and use Pi's runtime slash commands from the
+  phone, as on the Herdr TUI. Git worktrees stay TUI-only.
 
 ### Fixed
 
+- Stopping or clearing an agent no longer reports "outcome unknown" when the
+  terminal closes before the stop returns.
+- A prompt given when starting an agent is typed even when the agent's session is
+  discovered just after it becomes ready.
 - Claude Code approvals that show the command between dashed lines, as in
   Claude Code 2.1.335, now show that command on the phone instead of a dashed
   line.

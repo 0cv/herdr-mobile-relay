@@ -14,7 +14,16 @@ func (c *Client) CapabilityStatus() herdr.ServerStatus {
 }
 
 func (c *Client) statusLocked() herdr.ServerStatus {
-	return herdr.ServerStatus{Product: "rex", ServerVersion: c.version, Generation: c.generation, Features: map[string]herdr.FeatureEvidence{
+	return herdr.ServerStatus{Product: "rex", OneStepLaunch: true, ServerVersion: c.version, Generation: c.generation, Features: map[string]herdr.FeatureEvidence{
+		herdr.FeatureAgentLaunch:         {State: herdr.FeatureSupported, Reason: "Terminal launch available"},
+		herdr.FeatureWorkspaceManagement: {State: herdr.FeatureSupported, Reason: "Session and window management available"},
+		herdr.FeatureWorkspaceRename:     {State: herdr.FeatureSupported},
+		herdr.FeatureWorkspaceReorder:    {State: herdr.FeatureSupported},
+		herdr.FeatureWorkspaceMoveBlock:  {State: herdr.FeatureSupported},
+		herdr.FeatureTabRename:           {State: herdr.FeatureSupported},
+		herdr.FeatureTabMove:             {State: herdr.FeatureSupported},
+		herdr.FeatureSecretInput:         {State: herdr.FeatureSupported},
+		herdr.FeatureSemanticInput:       {State: herdr.FeatureSupported},
 		herdr.FeaturePaneRead:            {State: herdr.FeatureSupported, Reason: "Screen reads available"},
 		herdr.FeatureManualTerminalInput: {State: herdr.FeatureSupported, Reason: "Terminal input available"},
 	}}

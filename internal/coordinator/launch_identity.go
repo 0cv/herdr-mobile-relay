@@ -34,13 +34,22 @@ func (s *State) beginLaunch() launchSnapshot {
 func (s *State) launchIdentityCurrent(pane string, identity LaunchIdentity) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if !identity.Valid || s.generation[pane] != identity.Generation {
+	if !identity.Valid || (s.generation[pane] != identity.Generation && !s.launchDiscoveryLocked(pane, identity, s.generation[pane])) {
 		return ErrPaneReplaced
 	}
 	if rec := s.panes[pane]; rec != nil && identity.TerminalID != "" && rec.agent.TerminalID != identity.TerminalID {
 		return ErrPaneReplaced
 	}
 	return nil
+}
+
+func (s *State) launchDiscoveryLocked(pane string, identity LaunchIdentity, generation int64) bool {
+	rec := s.panes[pane]
+	if !identity.Valid || identity.SessionID != "" || generation != identity.Generation+1 || generation != s.generation[pane] || rec == nil || rec.sessionDiscovery == nil {
+		return false
+	}
+	discovery := rec.sessionDiscovery
+	return discovery.generation == identity.Generation && discovery.terminalID == identity.TerminalID && discovery.terminalID == rec.agent.TerminalID && discovery.sessionID == rec.agent.SessionID
 }
 
 func (s *State) finishLaunch(snapshot launchSnapshot, pane string) LaunchIdentity {

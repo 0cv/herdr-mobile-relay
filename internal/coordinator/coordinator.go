@@ -20,6 +20,7 @@ const (
 )
 
 type InFlightOperation struct {
+	op          *scheduledOperation
 	OperationID OperationID
 	Generation  int64
 	cancel      context.CancelFunc
@@ -47,16 +48,17 @@ type SchedulerMetrics struct {
 }
 
 type scheduledOperation struct {
-	options    ScheduleOptions
-	runner     EffectRunner
-	sequence   uint64
-	operation  OperationID
-	generation int64
-	waiters    []scheduleWaiter
-	index      int
-	cancel     context.CancelFunc
-	dispatched bool
-	finalize   func(*CommandResult, error) *CommandResult
+	launchIdentity *LaunchIdentity
+	options        ScheduleOptions
+	runner         EffectRunner
+	sequence       uint64
+	operation      OperationID
+	generation     int64
+	waiters        []scheduleWaiter
+	index          int
+	cancel         context.CancelFunc
+	dispatched     bool
+	finalize       func(*CommandResult, error) *CommandResult
 }
 
 type scheduleWaiter struct {
@@ -153,7 +155,7 @@ type Scheduler struct {
 	metricsMu sync.RWMutex
 	metrics   SchedulerMetrics
 
-	generationCurrent func(string, int64) bool
+	state *State
 }
 
 func NewScheduler(capacity int) *Scheduler {
@@ -210,8 +212,14 @@ func (s *Scheduler) ApplyTopology(active map[string]bool, paneGenerations ...map
 	}
 }
 
-func (s *Scheduler) SetGenerationCurrent(fn func(string, int64) bool) {
-	s.generationCurrent = fn
+func (l *schedulerLoop) acceptsDiscovery(op *scheduledOperation, generation int64) bool {
+	if op.launchIdentity == nil || l.s.state == nil {
+		return false
+	}
+	state := l.s.state
+	state.mu.RLock()
+	defer state.mu.RUnlock()
+	return state.launchDiscoveryLocked(op.options.PaneID, *op.launchIdentity, generation)
 }
 
 func (s *Scheduler) NextCommandID() CommandID {
@@ -532,16 +540,29 @@ func (l *schedulerLoop) beginStop() {
 	l.relayQueue = nil
 }
 
-func (l *schedulerLoop) invalidateSlot(paneID string, slot *PaneSlot, generation int64, keepLedgerKey string) {
+func (l *schedulerLoop) invalidateSlot(paneID string, slot *PaneSlot, generation int64, keepLedgerKey string, absent bool) {
 	slot.Generation = generation
-	if slot.InFlight != nil && slot.InFlight.cancel != nil {
-		slot.InFlight.cancel()
+	if flight := slot.InFlight; flight != nil {
+		op := flight.op
+		expectedRemoval := absent && op.options.AllowAbsent && op.launchIdentity == nil && generation == op.generation+1
+		if expectedRemoval || !absent && l.acceptsDiscovery(op, generation) {
+			flight.Generation = generation
+			keepLedgerKey = op.options.LedgerKey
+		} else {
+			flight.cancel()
+		}
 	}
+	kept := slot.Queue[:0]
 	for _, queued := range slot.Queue {
+		if !absent && l.acceptsDiscovery(queued, generation) {
+			queued.generation = generation
+			kept = append(kept, queued)
+			continue
+		}
 		l.dropDeadline(queued)
 		l.replyStale(queued)
 	}
-	slot.Queue = nil
+	slot.Queue = kept
 	l.pruneLedgerBelow(paneID, generation, keepLedgerKey)
 }
 
@@ -602,6 +623,7 @@ func (l *schedulerLoop) dispatch() {
 			}
 			l.inUse++
 			slot.InFlight = &InFlightOperation{
+				op:          op,
 				OperationID: op.operation,
 				Generation:  slot.Generation,
 			}
@@ -628,10 +650,16 @@ func (l *schedulerLoop) complete(event completionEvent) {
 			return
 		}
 		stale := slot.InFlight.Generation != slot.Generation
-		if !stale && !op.options.AllowAbsent && s.generationCurrent != nil {
-			stale = !s.generationCurrent(op.options.PaneID, slot.InFlight.Generation)
+		if !stale && s.state != nil {
+			if op.launchIdentity != nil {
+				stale = s.state.launchIdentityCurrent(op.options.PaneID, *op.launchIdentity) != nil
+			} else {
+				generation, active := s.state.PaneSession(op.options.PaneID)
+				expectedRemoval := op.options.AllowAbsent && !active && generation == op.generation+1
+				stale = !expectedRemoval && (!active || generation != op.generation)
+			}
 		}
-		if event.result.BumpGeneration && !stale {
+		if event.result.BumpGeneration && !stale && slot.Generation == op.generation {
 			slot.Generation++
 			l.pruneLedgerBelow(op.options.PaneID, slot.Generation, op.options.LedgerKey)
 		}
@@ -654,6 +682,7 @@ func (l *schedulerLoop) complete(event completionEvent) {
 	l.inUse--
 	l.dropDeadline(op)
 	if next := event.result.Continuation; next != nil {
+		op.launchIdentity = next.launchIdentity
 		op.finalize = next.Finalize
 		op.options.RelayLevel = false
 		op.options.PaneID = next.PaneID
@@ -667,14 +696,15 @@ func (l *schedulerLoop) complete(event completionEvent) {
 			slot = &PaneSlot{Generation: next.Generation}
 			l.slots[next.PaneID] = slot
 		}
-		if next.Generation > slot.Generation && s.generationCurrent != nil && s.generationCurrent(next.PaneID, next.Generation) {
-			l.invalidateSlot(next.PaneID, slot, next.Generation, op.options.LedgerKey)
+		if next.Generation > slot.Generation && s.state != nil && s.state.PaneSessionCurrent(next.PaneID, next.Generation) {
+			l.invalidateSlot(next.PaneID, slot, next.Generation, op.options.LedgerKey, false)
 		}
 		if l.stopping {
 			l.finish(op, nil, ErrClosed)
-		} else if slot.Generation != next.Generation {
+		} else if slot.Generation != next.Generation && !l.acceptsDiscovery(op, slot.Generation) {
 			l.replyStale(op)
 		} else {
+			op.generation = slot.Generation
 			heap.Push(&l.deadlines, op)
 			slot.Queue = insertBySequence(slot.Queue, op)
 		}
@@ -707,7 +737,7 @@ func (l *schedulerLoop) applyTopology(update topologyUpdate) {
 		if slot == nil {
 			continue
 		}
-		l.invalidateSlot(paneID, slot, slot.Generation+1, "")
+		l.invalidateSlot(paneID, slot, slot.Generation+1, "", true)
 	}
 	for paneID, generation := range update.generations {
 		slot := l.slots[paneID]
@@ -718,7 +748,7 @@ func (l *schedulerLoop) applyTopology(update topologyUpdate) {
 		if generation <= slot.Generation {
 			continue
 		}
-		l.invalidateSlot(paneID, slot, generation, "")
+		l.invalidateSlot(paneID, slot, generation, "", false)
 	}
 	l.knownActive = update.active
 	close(update.response)
@@ -801,7 +831,7 @@ func (l *schedulerLoop) admit(op *scheduledOperation) {
 			l.slots[op.options.PaneID] = slot
 		}
 		if op.options.PaneGeneration > slot.Generation {
-			l.invalidateSlot(op.options.PaneID, slot, op.options.PaneGeneration, op.options.LedgerKey)
+			l.invalidateSlot(op.options.PaneID, slot, op.options.PaneGeneration, op.options.LedgerKey, false)
 		}
 		if entry := l.ledger[op.options.LedgerKey]; entry != nil {
 			entry.generation = slot.Generation

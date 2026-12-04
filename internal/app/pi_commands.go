@@ -14,7 +14,7 @@ import (
 var piDiscoverySlots = make(chan struct{}, 8)
 
 func (s *Server) enrichPiSessions(ctx context.Context, agents []*coordinator.AgentState) {
-	if s.cfg.Backend != "hc" {
+	if s.cfg.Backend != "hc" && s.cfg.Backend != "rex" {
 		return
 	}
 	s.piSessionsMu.Lock()
@@ -34,7 +34,7 @@ func (s *Server) enrichPiSessions(ctx context.Context, agents []*coordinator.Age
 			pid := 0
 			var err error
 			defer func() {
-				if err != nil && a.TerminalID != "" {
+				if err != nil && s.cfg.Backend == "hc" && a.TerminalID != "" {
 					if cached := cachedSessions[a.TerminalID]; pid == 0 || cached.pid == pid {
 						a.Session = cached.session
 						if cached.session != "" {
@@ -57,6 +57,13 @@ func (s *Server) enrichPiSessions(ctx context.Context, agents []*coordinator.Age
 				session, err = pibridge.Identify(ctx, instance, a.PaneID, pid)
 			}
 			if err != nil {
+				return
+			}
+			if s.cfg.Backend == "rex" {
+				after, err := runtimePiPromptIdentity(ctx, s.herdrC, s.cfg.SocketPath, a.PaneID, session)
+				if err == nil && after.PID == pid && after.Instance == instance {
+					a.Session = session
+				}
 				return
 			}
 			a.Session = session

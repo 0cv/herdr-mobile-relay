@@ -53,10 +53,26 @@ The service is `com.herdr-mobile-relay-rex.service` on macOS and
 ## What works
 
 Recognised agents appear under their Rex session (workspace) and window (tab);
-plain shell terminals do not. Read the screen and scrollback, send prompts or
-text, and answer approvals with keys. Status changes arrive from Rex events.
-A blocked child takes precedence; an error appears as done, and agents without
-status reports appear as unknown.
+plain shell terminals do not. Read the screen and scrollback, send prompts,
+text, keys and passwords, and answer approvals and questions. Status changes
+arrive from Rex events. A blocked child takes precedence; an error appears as
+done, and agents without status reports appear as unknown.
+
+From the phone you can also manage Rex as on the Herdr TUI:
+
+- **Workspaces and tabs** are Rex sessions and windows. Create, rename, reorder
+  and close workspaces, and create, rename and reorder tabs. Renaming an agent
+  renames its tab.
+- **Agents** start from a profile in a new workspace, a new tab or an existing
+  tab, in the directory you choose. A first prompt waits until the agent
+  reports that it is idle. Stop closes the agent's terminal; Clear starts a
+  fresh agent in the same tab before closing the old one.
+- **Passwords** go only to a recognised password prompt in a terminal that Rex
+  reports is not echoing input.
+- **Pi's runtime commands**, skills and templates appear in the slash-command
+  list once the relay's Pi extension is installed: turn on **Pi Integration**
+  on the Herdr TUI relay, or run `HERDR_RELAY_BACKEND=rex bash relay/setup.sh
+  --pi-install` on a computer with only Rex, then reload Pi.
 
 | Agent tested | Status seen in Rex |
 | --- | --- |
@@ -64,10 +80,17 @@ status reports appear as unknown.
 | Codex 0.173.0 | Idle, working, done and blocked. The permission prompt reported blocked without a message, and only with `approvals_reviewer="user"`, not automatic review. |
 | Pi 1.8.0 | Idle, working and done. Stock Pi has no approval prompt; blocked was not observed. |
 | OpenCode 2.4.2 | Idle and working. It ends a turn with idle and never reports done. No permission prompt was observed in the probe. |
+| Qoder 1.1.99 | Idle, working, blocked (folder trust) and error (shown as done). |
+| agy 1.5.18 | Idle, working, done and blocked, including folder trust and file permissions. |
+| Omp 19.2.1 | Idle, working and done. Rex drops Omp's working report at the start of each turn; the relay keeps it working until Omp reports again. |
+| Grok Build 1.0.92 | Idle, working (with messages), done and blocked, including folder trust and file edits. |
+| Kimi Code 2.5.0 | Idle, working, blocked (folder trust) and error (shown as done). |
+| Cursor 2026.10.22 | Recognised; reports no status, so it appears as unknown. |
+| Hermes | Recognised by its `~/.hermes` installation; reports no status, so it appears as unknown. |
 
-The Rex relay does not yet manage workspaces, tabs or worktrees; launch, stop
-or rename agents; send secret input; or provide Pi integration (runtime slash
-commands) or phone-driven updates.
+Not available on Rex: Git worktrees, phone-driven updates, app deployment and
+the WebRTC gateway transport. The Pi Integration switch stays on the Herdr TUI
+relay, which owns the shared Pi extension.
 
 ## Conversation
 
