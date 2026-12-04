@@ -94,7 +94,9 @@ if [ "${HERDR_DEV_TUNNEL:-}" != 1 ] && installed_relay_service_active; then
     fi
     echo "✓ Background relay ready: $HEALTH"
     echo ""
-    exec "$SCRIPT_DIR/setup-link.sh"
+    "$SCRIPT_DIR/setup-link.sh"
+    install_setup_agent_hooks
+    exit 0
 fi
 
 if [ "$(relay_transport "$ENV_FILE")" = tailscale ]; then
@@ -221,6 +223,7 @@ elif command -v cloudflared >/dev/null 2>&1; then
     fi
 
     print_pairing "$ENV_FILE" "wss://${URL#https://}" "$URL" temporary $'\n✓ Relay ready!' 0
+    install_setup_agent_hooks
     echo "  The phone app and relay are both served by this tunnel."
     echo "  The link configures this relay automatically and removes the token from the address bar."
     echo "  Keep this terminal open; press Ctrl-C here to stop the quick start."

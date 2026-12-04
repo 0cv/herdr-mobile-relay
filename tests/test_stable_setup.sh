@@ -731,8 +731,17 @@ test_secondary_instance() {
     mkdir -p "$HOME/.cloudflared" "$HOME/.config/systemd/user"
     printf 'TUI config sentinel\n' > "$HOME/.cloudflared/config-herdr-mobile-relay.yml"
     printf 'TUI unit sentinel\n' > "$HOME/.config/systemd/user/herdr-mobile-relay.service"
+    mkdir -p "$HERDR_RELEASE_ROOT/releases/test"
+    ln -s releases/test "$HERDR_RELEASE_ROOT/current"
+    write_stub "$HERDR_RELEASE_ROOT/current/herdr-mobile-relay" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$STUB_LOG"
+echo 'codex: installed'
+EOF
     run_setup
     [ "$STATUS" -eq 0 ] || { sed -n '1,240p' "$OUTPUT" >&2; fail "$1 stable setup"; }
+    assert_contains "$OUTPUT" 'codex: installed'
+    [ "$(grep -c '^agent-hooks install$' "$STUB_LOG")" -eq 1 ] || fail "$1 should install hooks once"
     assert_contains "$HOME/.config/herdr-mobile-relay-$1/cloudflared/config.yml" "service: http://127.0.0.1:$2"
     assert_contains "$STUB_LOG" "herdr-mobile-relay-workstation-$1"
     assert_contains "$STUB_LOG" "relay-workstation-$1.example.test"

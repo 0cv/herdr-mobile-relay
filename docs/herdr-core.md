@@ -48,23 +48,27 @@ the core relay's environment does not affect the TUI relay.
 
 ## Conversation on core
 
+Setup installs the Conversation hooks when the shared release is installed.
+Run `herdr-mobile-relay agent-hooks status` to check for stale hooks. If setup
+could not install them, run `herdr-mobile-relay agent-hooks install` from the
+installed release.
+
 | Agent | How its session is found | What the user does |
 | --- | --- | --- |
 | Pi | Pi bridge; used when no label session applies. | Install this release's bridge through the TUI relay, which owns the shared extension; reload Pi. |
-| Claude Code | `SessionStart` hook in `~/.claude/settings.json`. | Install hooks and restart. |
-| Codex | `SessionStart` hook in `~/.codex/hooks.json`, after the first prompt of each start or resume. | Install hooks, enable `[features] hooks = true` (also enabled by Herdr), and trust the hook in `/hooks`. Phone-started Codex needs nothing extra: the core relay adds `--no-daemon`. For desktop starts, use `codex --no-daemon`. |
-| Cursor | Flat `sessionStart` hook in `~/.cursor/hooks.json`. | Install hooks and restart cursor-agent. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
-| Omp | Extension in `~/.omp/agent/extensions/herdr-mobile-relay-session.ts` reports starts and switches. | Install hooks and restart. |
-| OpenCode | Plugin in `~/.config/opencode/herdr-mobile-relay-session/tui.js`, registered alongside Herdr's plugin in `cli.json`, follows the displayed session to its root parent. | Convert `cli.json` to strict JSON (no comments or trailing commas) before install or uninstall; install hooks and restart. |
-| Qoder | `SessionStart` hook in `~/.qoder/settings.json`; subagent events ignored. | Install hooks and restart qodercli. |
-| agy (Antigravity CLI) | Named `herdr-mobile-relay` hook in `~/.gemini/config/hooks.json` reads `conversationId`. | Install hooks, restart agy and start a new conversation; `SessionStart` fires for new conversations only. |
+| Claude Code | `SessionStart` hook in `~/.claude/settings.json`. | Restart Claude Code. |
+| Codex | `SessionStart` hook in `~/.codex/hooks.json`, after the first prompt of each start or resume. | Enable `[features] hooks = true` (also enabled by Herdr) and trust the hook in `/hooks`. Phone-started Codex needs nothing extra: the core relay adds `--no-daemon`. For desktop starts, use `codex --no-daemon`. |
+| Cursor | Flat `sessionStart` hook in `~/.cursor/hooks.json`. | Restart cursor-agent. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
+| Omp | Extension in `~/.omp/agent/extensions/herdr-mobile-relay-session.ts` reports starts and switches. | Restart Omp. |
+| OpenCode | Plugin in `~/.config/opencode/herdr-mobile-relay-session/tui.js`, registered alongside Herdr's plugin in `cli.json`, follows the displayed session to its root parent. | Convert `cli.json` to strict JSON (no comments or trailing commas) before installing or uninstalling hooks, then restart OpenCode. |
+| Qoder | `SessionStart` hook in `~/.qoder/settings.json`; subagent events ignored. | Restart qodercli. |
+| agy (Antigravity CLI) | Named `herdr-mobile-relay` hook in `~/.gemini/config/hooks.json` reads `conversationId`. | Restart agy and start a new conversation; `SessionStart` fires for new conversations only. |
 | Hermes | `runtime/active_sessions.json` under configured Hermes roots; exactly one CLI entry matching foreground PID and process creation time. | No hook. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
 | Grok | `~/.grok/active_sessions.json`; unique foreground PID and process start-time match (within 1 ms). | No hook for grok-build. |
 | Kimi | Native journals, working directory and foreground process, as on the TUI. | No hook for kimi-code; subscription errors cannot produce a conversation. |
 
-Run `herdr-mobile-relay agent-hooks install`, `status` or `uninstall` to manage
-the relay's hooks. Other hooks are preserved; missing config directories are
-skipped. Hooks do nothing outside core and [Rex](rex.md#conversation) terminals. In core terminals they use `HC_TERMINAL_ID`
+Run `herdr-mobile-relay agent-hooks uninstall` to remove the relay's hooks.
+Other hooks are preserved; missing config directories are skipped. Hooks do nothing outside core and [Rex](rex.md#conversation) terminals. In core terminals they use `HC_TERMINAL_ID`
 and `HC_TERMINAL_SOCKET`, verify foreground PID ancestry, and write
 `herdr-mobile-relay.session` and `herdr-mobile-relay.pid` together. Labels
 apply only while that PID stays foreground; missing, stale or ambiguous

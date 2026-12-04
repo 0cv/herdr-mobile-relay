@@ -17,6 +17,7 @@ project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Set up all detected Herdr TUI, core and Rex relays together over stable Cloudflare or Tailscale, with a separate QR for each.
+- Core and Rex setup install the agent hooks for Conversation when the shared release is installed.
 
 ### Fixed
 

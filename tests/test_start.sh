@@ -89,4 +89,61 @@ case "$START_OUTPUT" in
     *) echo "Quick Start did not reuse the installed background service" >&2; exit 1 ;;
 esac
 
+START_RELEASE="$WORK_DIR/release"
+mkdir -p "$START_RELEASE/releases/test" "$WORK_DIR/quick-home" "$WORK_DIR/quick"
+ln -s releases/test "$START_RELEASE/current"
+cp "$START_ENV" "$WORK_DIR/quick/relay.env"
+export START_BIN_DIR START_HOOK_LOG="$WORK_DIR/hooks.log"
+write_stub "$START_RELEASE/current/herdr-mobile-relay" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$START_HOOK_LOG"
+echo 'codex: installed'
+EOF
+write_stub "$START_BIN_DIR/quick-relay" <<'EOF'
+#!/bin/sh
+case "$1" in
+    version) echo '{"backends":["rex"]}' ;;
+    setup-fragment|normalize-origin|qr) exec "$HERDR_TEST_RELAY_BIN" "$@" ;;
+    serve)
+        for _ in $(seq 1 15); do
+            [ ! -f "$START_HOOK_LOG" ] || exit 0
+            sleep 1
+        done
+        exit 1 ;;
+    *) exit 2 ;;
+esac
+EOF
+write_stub "$START_BIN_DIR/cloudflared" <<'EOF'
+#!/bin/sh
+echo 'https://fake-quick.trycloudflare.com'
+exec sleep 20
+EOF
+write_stub "$WORK_DIR/bash-env" <<'EOF'
+launchctl() { return 1; }
+systemctl() { return 1; }
+curl() { echo '{"Answer":[]}'; }
+cloudflared() { "$START_BIN_DIR/cloudflared" "$@"; }
+exec() {
+    if [ "$1" = cloudflared ]; then
+        shift
+        set -- "$START_BIN_DIR/cloudflared" "$@"
+    fi
+    builtin exec "$@"
+}
+EOF
+status=0
+(
+    export HOME="$WORK_DIR/quick-home" BASH_ENV="$WORK_DIR/bash-env" HERDR_PHONE_APP_URL=relay
+    export HERDR_RELEASE_ROOT="$START_RELEASE" HERDR_RELAY_BIN="$START_BIN_DIR/quick-relay"
+    export HERDR_RELAY_ENV="$WORK_DIR/quick/relay.env" HERDR_RELAY_BACKEND=rex
+    unset HERDR_DEV_TUNNEL HERDR_DEV_TRANSPORT HERDR_GATEWAY_URL HERDR_GATEWAY_SELECTION
+    bash "$START_SCRIPT_DIR/start.sh"
+) > "$WORK_DIR/quick-output" 2>&1 || status=$?
+[ "$status" -eq 1 ] || fail "expected Quick Start to report the fake relay exiting"
+QUICK_OUTPUT="$(cat "$WORK_DIR/quick-output")"
+expect "$QUICK_OUTPUT" 'Relay ready!'
+expect "$QUICK_OUTPUT" 'codex: installed'
+expect "$QUICK_OUTPUT" 'The relay process stopped.'
+[ "$(cat "$START_HOOK_LOG")" = 'agent-hooks install' ]
+
 echo "start shell tests passed"

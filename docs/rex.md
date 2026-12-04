@@ -100,11 +100,16 @@ Conversation needs to know which session an agent is in. The Rex relay accepts
 a session only while it belongs to the process now in the foreground of that
 terminal, so a restarted agent never shows the previous one's history.
 
+Setup installs the Conversation hooks when the shared release is installed.
+Run `herdr-mobile-relay agent-hooks status` to check for stale hooks. If setup
+could not install them, run `herdr-mobile-relay agent-hooks install` from the
+installed release.
+
 | Agent | Where the session comes from | What to set up |
 | --- | --- | --- |
-| Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Either `rex skill setup` or `herdr-mobile-relay agent-hooks install`, then restart Claude Code. |
+| Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Restart Claude Code. `rex skill setup` also works. |
 | Pi | Pi's resume record in Rex (`pi --session`). | Pi 1.6.1 or later. |
-| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | `herdr-mobile-relay agent-hooks install`, then restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as on [core](herdr-core.md#conversation-on-core). |
+| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | Restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as on [core](herdr-core.md#conversation-on-core). |
 | Hermes, Grok | Their session registries, as on core. | Nothing. |
 
 The hooks run the installed relay, so they report from Rex terminals only with

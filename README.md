@@ -113,6 +113,11 @@ Monitor and answer agents running in Rex terminals from your phone. Pair the
 Rex relay over Tailscale or Cloudflare; it appears as `<hostname> (rex)` beside
 your other computers. See [Rex setup and supported agents](docs/rex.md).
 
+Core and Rex setup install Conversation hooks when the shared release is
+installed. Run `herdr-mobile-relay agent-hooks status` to check for stale hooks,
+or `herdr-mobile-relay agent-hooks install` from the installed release if setup
+could not install them.
+
 ## What you get
 
 **[Try the demo](https://demo.herdr-mobile.dev)** in your browser with sample
