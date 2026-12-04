@@ -266,7 +266,33 @@ target_backends() {
         tui) echo herdr ;;
         rex) echo rex ;;
         core) echo hc ;;
-        both) echo "herdr hc" ;;
+        all) echo "$detected" ;;
+    esac
+}
+
+backend_target() {
+    case "$1" in
+        herdr) echo tui ;;
+        hc) echo core ;;
+        rex) echo rex ;;
+    esac
+}
+
+target_label() {
+    local -a backends
+
+    case "$1" in
+        tui) echo "Herdr TUI" ;;
+        core) echo "Herdr app (core)" ;;
+        rex) echo "Rex" ;;
+        all)
+            read -ra backends <<< "$detected"
+            if [ "${#backends[@]}" -eq 2 ]; then
+                echo "Both: $(target_label "$(backend_target "${backends[0]}")") and $(target_label "$(backend_target "${backends[1]}")")"
+            else
+                echo "All three"
+            fi
+            ;;
     esac
 }
 
@@ -282,7 +308,7 @@ target_paths() {
     case "$1" in
         tui) echo "cloudflare webrtc tailscale" ;;
         core|rex) echo "cloudflare tailscale" ;;
-        both) echo "stable on qr status" ;;
+        all) echo "stable on qr status" ;;
     esac
 }
 
@@ -311,9 +337,9 @@ path_items() {
 screen_tokens() {
     if [ -z "$target" ]; then
         for backend in $detected; do
-            case "$backend" in herdr) echo tui ;; hc) echo core ;; rex) echo rex ;; esac
+            backend_target "$backend"
         done | tr '\n' ' '
-        case "$detected" in *"herdr hc"*) echo both ;; esac
+        case "$detected" in *' '*) echo all ;; esac
     elif [ -n "$path" ]; then
         path_items "$target" "$path"
     else
@@ -342,10 +368,10 @@ render_item() {
             echo "     An installed background relay is restarted instead of duplicated."
             ;;
         stable)
-            if [ "$target" = both ]; then
+            if [ "$target" = all ]; then
                 menu_item "$number" "Cloudflare Stable Tunnel"
-                echo "     Guided permanent hostname and background service for the TUI relay,"
-                echo "     then for the core relay, each followed by its own QR."
+                echo "     Guided permanent hostname and background service for each relay,"
+                echo "     followed by its own QR."
             else
                 menu_item "$number" "Stable Tunnel"
                 echo "     Guided permanent hostname, dedicated tunnel, and background service."
@@ -376,8 +402,8 @@ render_item() {
         on)
             menu_item "$number" "Always on Tailscale"
             read -ra ports <<< "$(tailscale_ports)"
-            if [ "$target" = both ]; then
-                echo "     Publish HTTPS port ${ports[0]} for the TUI relay and ${ports[1]} for the core relay,"
+            if [ "$target" = all ]; then
+                echo "     Publish HTTPS ports ${ports[*]} in relay order,"
                 echo "     each with its own background service and QR."
             else
                 echo "     Publish HTTPS port ${ports[0]} and install a background relay service."
@@ -428,23 +454,17 @@ render_menu() {
             echo ""
             for token in "${tokens[@]}"; do
                 number=$((number + 1))
+                menu_item "$number" "$(target_label "$token")"
                 case "$token" in
-                    tui) menu_item "$number" "Herdr TUI"; echo "     The relay for the Herdr terminal app. The phone shows $(host_label)." ;;
-                    core) menu_item "$number" "Herdr app (core)"; echo "     A second relay for herdr-app. The phone shows $(host_label) (core)." ;;
-                    rex) menu_item "$number" "Rex"; echo "     Agents in Rex terminals. The phone shows $(host_label) (rex)." ;;
-                    both)
-                        if [[ "$detected" = *rex* ]]; then
-                            menu_item "$number" "Herdr TUI and Herdr app (core)"
-                        else
-                            menu_item "$number" "Both"
-                        fi
-                        echo "     Set up the TUI and core relays with one connection type, each paired separately."
-                        ;;
+                    tui) echo "     The relay for the Herdr terminal app. The phone shows $(host_label)." ;;
+                    core) echo "     A second relay for herdr-app. The phone shows $(host_label) (core)." ;;
+                    rex) echo "     Agents in Rex terminals. The phone shows $(host_label) (rex)." ;;
+                    all) echo "     Set up all detected relays with one connection type, each paired separately." ;;
                 esac
                 echo ""
             done
-        elif [ "$target" = both ]; then
-            echo "Choose a path for both relays:"
+        elif [ "$target" = all ]; then
+            echo "Choose a path for all detected relays:"
             echo ""
             for token in "${tokens[@]}"; do
                 number=$((number + 1))
@@ -490,11 +510,8 @@ run_item() {
     echo ""
     trap 'printf "\n"' INT
     for backend in $(target_backends "$target"); do
-        if [ "$target" = both ]; then
-            case "$backend" in
-                herdr) echo "── Herdr TUI relay ──" ;;
-                hc) echo "── Herdr app relay ──" ;;
-            esac
+        if [ "$target" = all ]; then
+            echo "── $(target_name "$(backend_target "$backend")") ──"
         fi
         status=0
         (
@@ -553,7 +570,7 @@ while true; do
     read -ra tokens <<< "$(screen_tokens)"
     active=""
     default=1
-    if [ -n "$target" ] && [ -z "$path" ] && [ "$target" != both ]; then
+    if [ -n "$target" ] && [ -z "$path" ] && [ "$target" != all ]; then
         active="$(in_instance "$(target_backends "$target")" active_path || true)"
         for index in "${!tokens[@]}"; do
             [ "${tokens[$index]}" != "$active" ] || default=$((index + 1))
@@ -580,7 +597,7 @@ while true; do
                     token="${tokens[$((choice - 1))]}"
                     if [ -z "$target" ]; then
                         target="$token"
-                    elif [ -n "$path" ] || [ "$target" = both ]; then
+                    elif [ -n "$path" ] || [ "$target" = all ]; then
                         run_item "$(item_command "$token")"
                     else
                         path="$token"

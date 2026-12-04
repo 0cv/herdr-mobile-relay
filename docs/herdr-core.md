@@ -140,19 +140,19 @@ command (`install.sh` prints this command when it finishes):
 bash "${HERDR_RELEASE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay}/current/relay/plugin-setup-menu.sh"
 ```
 
-The menu shows the status of each relay it finds: **Herdr TUI relay** (the phone
-shows `<host>`) and **Herdr app relay** (the phone shows `<host> (core)`). When
-both exist it first asks what the phone should control:
+The menu shows the status of each relay it finds. If it detects more than
+one, it first asks what the phone should control:
 
 - **Herdr TUI**: the usual menu.
 - **Herdr app (core)**: Cloudflare (temporary tunnel, stable tunnel, change
   hostname, remove) and Tailscale on port 8444. No WebRTC and no app deployment.
-- **Both**: Cloudflare stable tunnel or Always on Tailscale, run for the TUI
-  relay and then for the core relay with one transport for both, each followed
-  by its own QR. Temporary tunnels run in the foreground, so they are not offered.
+- **Rex**: Cloudflare and Tailscale on port 8445. See the [Rex guide](rex.md).
+- **Both** (with the two relay names) or **All three**: set up stable Cloudflare
+  or Always on Tailscale for each relay in turn. Show QR and Show Full Status
+  also run for each relay. This menu does not offer temporary tunnels or WebRTC.
 
-Each QR says which computer it adds. Scan both in the same phone app. **b** goes
-back to the first question.
+Each QR says which computer it adds. Scan them in the same phone app. **b**
+goes back to the first question.
 
 ### With commands
 

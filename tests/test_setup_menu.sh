@@ -46,7 +46,7 @@ FAKE
 for action in plugin-choose-transport plugin-install-service plugin-change-hostname plugin-stable-teardown plugin-configure-app-deploy plugin-setup-link plugin-status tailscale-setup tailscale-off; do
     cat > "$WORK/relay/$action.sh" <<'FAKE'
 #!/bin/sh
-printf 'ACTION: %s %s\n' "${0##*/}" "$*"
+printf 'ACTION: %s%s\n' "${0##*/}" "${*:+ $*}"
 printf 'BACKEND: %s env=%s plugin=%s\n' "$HERDR_RELAY_BACKEND" "$HERDR_RELAY_ENV" "${HERDR_PLUGIN_CONFIG_DIR:-}"
 FAKE
 done
@@ -57,6 +57,7 @@ PYTHON3="$(command -v python3)"
 export PATH="$WORK/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export HC_DOWN="$WORK/hc-down" HC_HANG="$WORK/hc-hang"
 CORE_ENV="$XDG_CONFIG_HOME/herdr-mobile-relay-hc/relay.env"
+REX_ENV="$XDG_CONFIG_HOME/herdr-mobile-relay-rex/relay.env"
 HOST="$(hostname -s)"
 without() { mv "$WORK/bin/$1" "$WORK/$1.hidden"; }
 restore() { mv "$WORK/$1.hidden" "$WORK/bin/$1"; }
@@ -124,7 +125,7 @@ expect "$output" '  1. Temporary Cloudflare Tunnel'
 output="$(menu '1\nb\nq\n')"
 [[ "$(printf '%s\n' "$output" | grep -c 'Choose a path:')" == 2 ]]
 output="$(menu '2\n4\nq\n')"
-expect "$output" 'ACTION: plugin-status.sh '
+expect "$output" 'ACTION: plugin-status.sh'
 [[ "$(printf '%s\n' "$output" | grep -c '^WebRTC$')" == 2 ]]
 [[ "$(printf '%s\n' "$output" | grep -c 'Choose a path:')" == 1 ]]
 output="$(menu '8\n2\n9\nb\nq\n')"
@@ -213,7 +214,7 @@ printf "HERDR_TAILSCALE_PORT='8443'\nHERDR_GATEWAY_URL='wss://gw.example.test'\n
 output="$(menu 'q\n')"
 expect "$output" '  3. Tailscale (active)'
 output="$(menu '\n2\nq\n')"
-expect "$output" 'ACTION: tailscale-off.sh '
+expect "$output" 'ACTION: tailscale-off.sh'
 [[ "$(printf '%s\n' "$output" | grep -c '^Tailscale$')" == 2 ]]
 
 printf "CLOUDFLARED_CONFIG='%s/cloudflared.yml'\n" "$WORK" > "$HERDR_RELAY_ENV"
@@ -306,7 +307,18 @@ chmod +x "$WORK/bin/rex"
 output="$(menu '2\n2\n1\nq\n')"
 expect "$output" '  2. Rex'
 expect "$output" 'Tailscale - Rex relay'
-expect "$output" "BACKEND: rex env=$XDG_CONFIG_HOME/herdr-mobile-relay-rex/relay.env plugin="
+expect "$output" "BACKEND: rex env=$REX_ENV plugin="
+reject "$output" 'WebRTC'
+output="$(menu '3\n4\nq\n')"
+expect "$output" '  3. Both: Herdr app (core) and Rex'
+expect "$output" 'Publish HTTPS ports 8444 8445 in relay order'
+expect "$output" "── Herdr app relay ──
+ACTION: plugin-status.sh
+BACKEND: hc env=$CORE_ENV plugin=
+── Rex relay ──
+ACTION: plugin-status.sh
+BACKEND: rex env=$REX_ENV plugin="
+reject "$output" 'Herdr TUI'
 reject "$output" 'WebRTC'
 rm "$WORK/bin/rex"
 
@@ -330,7 +342,7 @@ expect "$output" 'What should your phone control?'
 reject "$output" 'Choose a path'
 expect "$output" '  1. Herdr TUI'
 expect "$output" '  2. Herdr app (core)'
-expect "$output" '  3. Both'
+expect "$output" '  3. Both: Herdr TUI and Herdr app (core)'
 reject "$output" '  b. Back'
 expect "$output" '  Relay:      1.0.0 running'
 expect "$output" '  Relay:      1.0.0 installed, 2.0.0 still running - restart pending'
@@ -374,12 +386,11 @@ output="$(menu '2\nq\n')"
 reject "$output" 'WebRTC'
 reject "$output" 'Community'
 
-# Both: only the service paths that work on both, run for the TUI, then the core.
 output="$(menu '3\nq\n')"
-expect "$output" 'Choose a path for both relays:'
+expect "$output" 'Choose a path for all detected relays:'
 expect "$output" '  1. Cloudflare Stable Tunnel'
 expect "$output" '  2. Always on Tailscale'
-expect "$output" 'Publish HTTPS port 8443 for the TUI relay and 8444 for the core relay'
+expect "$output" 'Publish HTTPS ports 8443 8444 in relay order'
 expect "$output" '  3. Choose Phone App and Show QR'
 expect "$output" '  4. Show Full Status'
 expect "$output" '  b. Back'
@@ -387,21 +398,40 @@ reject "$output" 'Temporary Cloudflare Tunnel'
 reject "$output" 'WebRTC'
 reject "$output" 'Configure App Deployment'
 reject "$output" 'Turn Always on Tailscale Off'
-while read -r choice action; do
-    output="$(menu "3\\n$choice\\nq\\n")"
-    [[ "$(printf '%s\n' "$output" | grep -E '^(ACTION|BACKEND|──)' )" == "── Herdr TUI relay ──
-ACTION: $action 
+output="$(menu '3\n4\nq\n')"
+expect "$output" "── Herdr TUI relay ──
+ACTION: plugin-status.sh
 BACKEND: herdr env=$HERDR_RELAY_ENV plugin=$HERDR_PLUGIN_CONFIG_DIR
 ── Herdr app relay ──
-ACTION: $action 
-BACKEND: hc env=$CORE_ENV plugin=" ]] || { printf 'Both did not run %s for each relay:\n%s\n' "$action" "$output" >&2; exit 1; }
+ACTION: plugin-status.sh
+BACKEND: hc env=$CORE_ENV plugin="
+reject "$output" '── Rex relay ──'
+
+export REX_SERVER="unix://$WORK/rex.sock"
+output="$(menu '4\nq\n')"
+expect "$output" '  3. Rex'
+expect "$output" '  4. All three'
+expect "$output" 'Publish HTTPS ports 8443 8444 8445 in relay order'
+reject "$output" 'WebRTC'
+reject "$output" 'Temporary Cloudflare Tunnel'
+while read -r choice action; do
+    output="$(menu "4\\n$choice\\nq\\n")"
+    [[ "$(printf '%s\n' "$output" | grep -E '^(ACTION|BACKEND|──)')" == "── Herdr TUI relay ──
+ACTION: $action
+BACKEND: herdr env=$HERDR_RELAY_ENV plugin=$HERDR_PLUGIN_CONFIG_DIR
+── Herdr app relay ──
+ACTION: $action
+BACKEND: hc env=$CORE_ENV plugin=
+── Rex relay ──
+ACTION: $action
+BACKEND: rex env=$REX_ENV plugin=" ]] || { printf 'All three did not run %s for each relay:\n%s\n' "$action" "$output" >&2; exit 1; }
 done <<'EOF'
 1 plugin-install-service.sh
 2 tailscale-setup.sh
 3 plugin-setup-link.sh
 4 plugin-status.sh
 EOF
-output="$(menu '3\n5\nb\nq\n')"
+output="$(menu '4\n5\nb\nq\n')"
 expect "$output" 'Enter 1–4, b or q.'
 [[ "$(printf '%s\n' "$output" | grep -c 'What should your phone control?')" == 2 ]]
 

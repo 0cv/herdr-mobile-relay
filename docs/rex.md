@@ -13,7 +13,9 @@ Install a relay release with Rex support. Open the setup menu printed by the
 installer, or open **Setup** in the Herdr plugin. The menu offers **Rex**
 alongside the other detected relays when it finds the Rex server's socket,
 `REX_SERVER` (set in every Rex terminal), `rex` on PATH, or a Rex relay already
-configured. If only Rex is detected, it goes straight to the transport choices.
+configured. If only Rex is detected, the menu goes straight to the transport choices.
+Select **Both** or **All three** to set up every detected relay in turn over
+stable Cloudflare or Tailscale, with a QR for each.
 
 - **Tailscale → Always on Tailscale** publishes this relay on HTTPS port 8445.
 - **Cloudflare → Stable Tunnel** sets up a dedicated tunnel, hostname and

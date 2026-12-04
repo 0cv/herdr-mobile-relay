@@ -14,6 +14,10 @@ project follows [Semantic Versioning](https://semver.org/).
   clear agents, send passwords, and use Pi's runtime slash commands from the
   phone, as on the Herdr TUI. Git worktrees stay TUI-only.
 
+### Changed
+
+- Set up all detected Herdr TUI, core and Rex relays together over stable Cloudflare or Tailscale, with a separate QR for each.
+
 ### Fixed
 
 - Stopping or clearing an agent no longer reports "outcome unknown" when the

@@ -46,7 +46,8 @@ Each path then lists only its own actions; **b** goes back.
 
 On a computer that also runs herdr-app or Rex, the menu first asks which relay
 the phone should control (the Herdr TUI, herdr-app (core) or Rex) and shows
-each relay's status. [Core setup →](docs/herdr-core.md#with-the-setup-menu) ·
+each relay's status. Choose **Both** or **All three** to set up every detected
+relay over stable Cloudflare or Tailscale, with a separate QR for each. [Core setup →](docs/herdr-core.md#with-the-setup-menu) ·
 [Rex setup →](docs/rex.md)
 
 To reopen the main setup menu later:
