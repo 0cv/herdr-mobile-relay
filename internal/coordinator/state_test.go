@@ -890,3 +890,18 @@ func TestCustomAnswerMemoryNormalizesAndPrunes(t *testing.T) {
 		t.Fatalf("answers survived pane removal: %#v", remaining)
 	}
 }
+
+func TestFirstSessionDiscoveryBumpsGenerationOnceWithIdleProbe(t *testing.T) {
+	state := testState()
+	state.EnableIdleQuestionProbe()
+	pane := func(session string) []*AgentState {
+		return []*AgentState{{PaneID: "pane-1", TerminalID: "term-1", Agent: "claude", Status: "idle", SessionID: session}}
+	}
+	state.CommitInventory(pane(""), state.RevisionCounter())
+	state.CommitInventory(pane(""), state.RevisionCounter())
+	before := state.Generation("pane-1")
+	state.CommitInventory(pane("session-1"), state.RevisionCounter())
+	if got := state.Generation("pane-1"); got != before+1 {
+		t.Fatalf("generation after first session discovery = %d, want %d", got, before+1)
+	}
+}

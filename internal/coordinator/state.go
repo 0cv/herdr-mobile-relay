@@ -621,7 +621,7 @@ func (s *State) commitInventoryLocked(agents []*AgentState, baseRev int64, topol
 		} else {
 			s.applyTriageLocked(&cp)
 		}
-		if !exists && !replaced && !initialSnapshot && s.generation[incoming.PaneID] > 0 {
+		if rec == nil && !initialSnapshot && s.generation[incoming.PaneID] > 0 {
 			// Disappearance already ended the previous epoch. Reappearance must
 			// establish another one so work admitted during the absence cannot
 			// target the replacement session.
