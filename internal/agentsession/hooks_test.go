@@ -101,7 +101,7 @@ func TestHooksLifecycle(t *testing.T) {
 			if strings.Count(string(data), "agent-session "+agent) != 1 || bytes.Contains(data, []byte("/old relay")) {
 				t.Fatalf("replacement: %s", data)
 			}
-			if !strings.Contains(run("status", "unused"), agent+": installed\n") {
+			if !strings.Contains(run("status", "/new relay's binary"), agent+": installed\n") {
 				t.Fatal("status")
 			}
 			info, err := os.Stat(path)
@@ -215,17 +215,17 @@ func TestHooksEmptyAndShared(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		removed, found, err := editHooks(installed, hookAgentNamed("codex"), "", false)
-		if err != nil || !found {
-			t.Fatal(err)
+		removed, paths, err := editHooks(installed, hookAgentNamed("codex"), "", false)
+		if err != nil || len(paths) != 1 || paths[0] != "/relay" {
+			t.Fatal(paths, err)
 		}
 		if bytes.Contains(removed, []byte("SessionStart")) {
 			t.Fatal(string(removed))
 		}
 	}
 	original := `{"hooks":{"SessionStart":[{"matcher":"x","hooks":[{"type":"command","command":"'/old' agent-session codex"},{"type":"command","command":"echo keep"}]}]}}`
-	removed, found, err := editHooks([]byte(original), hookAgentNamed("codex"), "", false)
-	if err != nil || !found || !bytes.Contains(removed, []byte("echo keep")) || !bytes.Contains(removed, []byte(`"matcher": "x"`)) {
+	removed, paths, err := editHooks([]byte(original), hookAgentNamed("codex"), "", false)
+	if err != nil || len(paths) != 1 || paths[0] != "/old" || !bytes.Contains(removed, []byte("echo keep")) || !bytes.Contains(removed, []byte(`"matcher": "x"`)) {
 		t.Fatalf("%s %v", removed, err)
 	}
 	for _, bad := range []string{`null`, `{} {}`, `{"hooks":null}`, `{"hooks":{"SessionStart":{}}}`, `{"a":1,"a":2}`} {
@@ -318,6 +318,65 @@ func TestHooksStatusNotInstalled(t *testing.T) {
 	}
 	if out.String() != "claude: not installed\ncodex: not installed\ncursor: config absent\nqoder: config absent\nagy: config absent\nopencode: config absent\nomp: config absent\n" {
 		t.Fatal(out.String())
+	}
+}
+
+func TestHooksStatusBinary(t *testing.T) {
+	for _, agent := range []struct{ name, dir, file string }{
+		{"claude", ".claude", "settings.json"},
+		{"codex", ".codex", "hooks.json"},
+		{"cursor", ".cursor", "hooks.json"},
+		{"qoder", ".qoder", "settings.json"},
+		{"agy", ".gemini/config", "hooks.json"},
+		{"opencode", ".config/opencode", "herdr-mobile-relay-session/tui.js"},
+		{"omp", ".omp/agent", "extensions/herdr-mobile-relay-session.ts"},
+	} {
+		t.Run(agent.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			dir := filepath.Join(home, agent.dir)
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			current := filepath.Join(home, `current's "relay", build`)
+			old := filepath.Join(home, `old's "relay", build`)
+			hint := "; run " + quoteHookBinary(current) + " agent-hooks install"
+			for _, tc := range []struct {
+				name, path, want string
+				remove           bool
+			}{
+				{"current", current, "installed", false},
+				{"different", old, "installed, but calls a different build: " + old + hint, false},
+				{"missing", old, "installed, but calls " + old + ", which no longer exists" + hint, true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					if err := os.WriteFile(tc.path, nil, 0700); err != nil {
+						t.Fatal(err)
+					}
+					var out bytes.Buffer
+					if err := manageHooks(home, tc.path, nil, "install", &out); err != nil {
+						t.Fatal(err)
+					}
+					if tc.remove {
+						if err := os.Remove(tc.path); err != nil {
+							t.Fatal(err)
+						}
+					}
+					path := filepath.Join(dir, agent.file)
+					before := fileBytes(t, path)
+					out.Reset()
+					if err := manageHooks(home, current, nil, "status", &out); err != nil {
+						t.Fatal(err)
+					}
+					if !strings.Contains(out.String(), agent.name+": "+tc.want+"\n") {
+						t.Fatalf("want %q in status:\n%s", tc.want, &out)
+					}
+					if !bytes.Equal(fileBytes(t, path), before) {
+						t.Fatal("status changed hook")
+					}
+				})
+			}
+		})
 	}
 }
 

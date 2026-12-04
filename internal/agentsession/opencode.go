@@ -94,9 +94,10 @@ func manageOpenCodePlugin(home, binary, operation string, output io.Writer) erro
 	pluginDir := filepath.Join(dir, "herdr-mobile-relay-session")
 	pluginPath := filepath.Join(pluginDir, "tui.js")
 	state := "not installed"
-	if found {
-		if _, err := os.Stat(pluginPath); err == nil {
-			state = "installed"
+	if operation == "status" && found {
+		state, err = hookScriptStatus(pluginPath, binary)
+		if err != nil {
+			return err
 		}
 	}
 	if operation == "install" {

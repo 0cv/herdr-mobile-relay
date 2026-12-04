@@ -70,7 +70,7 @@ func TestOmpExtensionLifecycle(t *testing.T) {
 		t.Fatal("not updated")
 	}
 	out.Reset()
-	run("status", "")
+	run("status", "/new")
 	if out.String() != "omp: installed\n" {
 		t.Fatal(out.String())
 	}

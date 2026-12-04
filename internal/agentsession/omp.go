@@ -38,15 +38,13 @@ func manageOmpExtension(home, binary, operation string, output io.Writer) error 
 	}
 	dir = filepath.Join(dir, "extensions")
 	path := filepath.Join(dir, "herdr-mobile-relay-session.ts")
-	_, err = os.Stat(path)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
 	state := "not installed"
-	if err == nil {
-		state = "installed"
-	}
 	switch operation {
+	case "status":
+		state, err = hookScriptStatus(path, binary)
+		if err != nil {
+			return err
+		}
 	case "install":
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err

@@ -20,6 +20,7 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `agent-hooks status` warns when a hook points to a different or missing relay binary and tells you how to reinstall it.
 - Stopping or clearing an agent no longer reports "outcome unknown" when the
   terminal closes before the stop returns.
 - A prompt given when starting an agent is typed even when the agent's session is
