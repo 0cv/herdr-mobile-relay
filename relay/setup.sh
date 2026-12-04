@@ -20,8 +20,9 @@ case "${1:-}" in
     "") ;;
     --install-missing) INSTALL_MISSING=1 ;;
     --tailscale-prerequisites) INSTALL_MISSING=1 ;;
-    --pi-install) require_tui_backend; exec bash "$SCRIPT_DIR/pi-commands.sh" install "${2:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}" ;;
-    --pi-remove) require_tui_backend; exec bash "$SCRIPT_DIR/pi-commands.sh" remove "${2:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}" ;;
+    --pi-install|--pi-remove)
+        [ "$HERDR_RELAY_BACKEND" = rex ] || require_tui_backend
+        exec bash "$SCRIPT_DIR/pi-commands.sh" "${1#--pi-}" "${2:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}" ;;
     *)
         echo "Usage: $0 [--install-missing | --pi-install [agent-dir] | --pi-remove [agent-dir]]"
         exit 2

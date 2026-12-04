@@ -223,6 +223,16 @@ async function resolveLinks(input) {
 export function bridgeIdentity(env) {
   // HC_SESSION can be exported for CLI use outside a core terminal.
   const hc = env.HC_TERMINAL_ID || env.HC_TERMINAL_SOCKET;
+  if (!hc && !env.HERDR_PANE_ID && !env.HERDR_SOCKET_PATH) {
+    const pane = env.REX_BLOCK;
+    if (!/^block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pane)) return null;
+    try {
+      // Keep .. components until instanceIdentity has resolved symlinks.
+      const path = /^unix:\/\/[^/?#]*(\/[^?#]*)/i.exec(env.REX_SERVER)?.[1];
+      if (!path || /[\x00-\x1f\x7f]/.test(env.REX_SERVER) || !URL.canParse(env.REX_SERVER)) return null;
+      return { pane, socketPath: decodeURIComponent(path) };
+    } catch { return null; }
+  }
   const pane = hc ? env.HC_TERMINAL_ID : env.HERDR_PANE_ID;
   const socketPath = hc ? env.HC_TERMINAL_SOCKET : env.HERDR_SOCKET_PATH;
   if (!pane || pane.length > 160 || !socketPath) return null;
