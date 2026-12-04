@@ -92,22 +92,28 @@ func (s fakeServer) untilClosed() {
 }
 
 func (s fakeServer) send(v any) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		s.t.Error(err)
-		return
-	}
-	if err := s.ws.Write(context.Background(), websocket.MessageText, data); err != nil {
+	if err := s.write(v); err != nil {
 		s.t.Errorf("fake server write: %v", err)
 	}
 }
 
+func (s fakeServer) write(v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return s.ws.Write(context.Background(), websocket.MessageText, data)
+}
+
 func (s fakeServer) welcome() {
-	hello := s.read()
+	s.send(s.greeting(s.read()))
+}
+
+func (s fakeServer) greeting(hello map[string]any) map[string]any {
 	if hello["type"] != "hello" || hello["api_revision"] != float64(24) || hello["api_min_revision"] != float64(24) {
 		s.t.Errorf("hello = %v", hello)
 	}
-	s.send(map[string]any{"type": "welcome", "protocol": subprotocol, "limits": map[string]any{"max_message_bytes": 1 << 20}})
+	return map[string]any{"type": "welcome", "protocol": subprotocol, "limits": map[string]any{"max_message_bytes": 1 << 20}}
 }
 
 func (s fakeServer) event(seq int, typ string, payload any) {
