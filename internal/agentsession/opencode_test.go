@@ -43,7 +43,7 @@ func TestOpenCodePluginLifecycle(t *testing.T) {
 	run("install")
 	path := filepath.Join(dir, "herdr-mobile-relay-session", "tui.js")
 	plugin := fileBytes(t, path)
-	for _, want := range []string{"herdr-tui-session.js (Apache-2.0)", string(raw(`/relay's "binary"`)), "JSON.stringify({ session_id: id })", "if (!process.env.HC_TERMINAL_SOCKET) return;"} {
+	for _, want := range []string{"herdr-tui-session.js (Apache-2.0)", string(raw(`/relay's "binary"`)), "JSON.stringify({ session_id: id })", "if (!process.env.HC_TERMINAL_SOCKET && !process.env.REX_BLOCK) return;"} {
 		if !strings.Contains(string(plugin), want) {
 			t.Fatalf("missing %s", want)
 		}
@@ -127,7 +127,13 @@ import plugin from './.config/opencode/herdr-mobile-relay-session/tui.js';
 test('selection, retries, guard and disposal', async () => {
   assert.equal(plugin.id, 'herdr-mobile-relay.opencode.session-selection');
   delete process.env.HC_TERMINAL_SOCKET;
+  delete process.env.REX_BLOCK;
   assert.equal(plugin.setup({}), undefined);
+  process.env.REX_BLOCK = 'block:rex';
+  const rexDispose = plugin.setup({ui:{router:{current:()=>({type:'home'})}},data:{session:{get:()=>undefined}}});
+  assert.equal(typeof rexDispose, 'function');
+  rexDispose();
+  delete process.env.REX_BLOCK;
   process.env.HC_TERMINAL_SOCKET = 'fake';
   let route = {type:'session', sessionID:'child'};
   const sessions = new Map([['child',{parentID:'root'}]]);
