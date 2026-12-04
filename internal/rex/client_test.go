@@ -98,7 +98,11 @@ func (f *fakeRex) handle(s fakeServer) {
 	f.mu.Lock()
 	f.dials++
 	f.mu.Unlock()
-	s.welcome()
+	// Clients here may cancel at any point, so a hang-up ends the connection quietly.
+	hello := s.next()
+	if hello == nil || s.write(s.greeting(hello)) != nil {
+		return
+	}
 	for {
 		req := s.next()
 		if req == nil {
@@ -112,7 +116,9 @@ func (f *fakeRex) handle(s fakeServer) {
 		} else {
 			response["payload"] = result
 		}
-		s.send(response)
+		if s.write(response) != nil {
+			return
+		}
 	}
 }
 
