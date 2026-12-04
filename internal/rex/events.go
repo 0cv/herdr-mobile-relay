@@ -8,8 +8,9 @@ import (
 )
 
 type topologyStream struct {
-	conn *Conn
-	seq  int64
+	client *Client
+	conn   *Conn
+	seq    int64
 }
 
 // Events reads the full topology, then returns it again after each change
@@ -21,12 +22,12 @@ func (c *Client) Events(ctx context.Context) (herdr.TopologySnapshot, herdr.Topo
 	if err != nil {
 		return herdr.TopologySnapshot{}, nil, err
 	}
-	t, err := readTopology(readCtx, conn, sessions)
+	t, err := c.readTopology(readCtx, conn, sessions)
 	if err != nil {
 		conn.Close()
 		return herdr.TopologySnapshot{}, nil, err
 	}
-	return t.snapshot(), &topologyStream{conn: conn, seq: seq}, nil
+	return t.snapshot(), &topologyStream{client: c, conn: conn, seq: seq}, nil
 }
 
 func (s *topologyStream) Next(ctx context.Context) (herdr.TopologySnapshot, error) {
@@ -48,7 +49,7 @@ func (s *topologyStream) Next(ctx context.Context) (herdr.TopologySnapshot, erro
 			cancel()
 			return herdr.TopologySnapshot{}, err
 		}
-		t, err := readTopology(readCtx, s.conn, sessions.Sessions)
+		t, err := s.client.readTopology(readCtx, s.conn, sessions.Sessions)
 		cancel()
 		if err != nil {
 			return herdr.TopologySnapshot{}, err
