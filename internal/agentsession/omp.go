@@ -14,7 +14,7 @@ func ompExtension(binary string) []byte {
 export default pi => {
   for (const event of ["session_start", "session_switch"]) pi.on(event, (_, ctx) => {
     try {
-      if (!ctx.hasUI || process.env.OMPCODE === "1" || !process.env.HC_TERMINAL_SOCKET) return;
+      if (!ctx.hasUI || process.env.OMPCODE === "1" || !process.env.HC_TERMINAL_SOCKET && !process.env.REX_BLOCK) return;
       const session_id = ctx.sessionManager.getSessionFile() || ctx.sessionManager.getSessionId();
       const child = spawn(%s, ["agent-session", "omp"], { stdio: ["pipe", "ignore", "ignore"] });
       child.on("error", () => {});
