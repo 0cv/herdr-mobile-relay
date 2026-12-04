@@ -10,6 +10,9 @@ project follows [Semantic Versioning](https://semver.org/).
 - Pair a Rex relay over Tailscale or Cloudflare to see agent status, read terminal
   screens and scrollback, answer prompts, read Conversation, and resize terminals
   to the phone with Resize Session. See the [Rex guide](docs/rex.md).
+- On Rex, create, rename, reorder and close workspaces and tabs, start, stop and
+  clear agents, send passwords, and use Pi's runtime slash commands from the
+  phone, as on the Herdr TUI. Git worktrees stay TUI-only.
 
 ## [0.28.0] - 2026-11-30
 
