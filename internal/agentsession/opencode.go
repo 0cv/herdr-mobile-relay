@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 export default {
   id: "herdr-mobile-relay.opencode.session-selection",
   setup(api) {
-    if (!process.env.HC_TERMINAL_SOCKET) return;
+    if (!(process.env.HC_TERMINAL_SOCKET || process.env.REX_BLOCK)) return;
     let selected;
     function sync() {
       try {

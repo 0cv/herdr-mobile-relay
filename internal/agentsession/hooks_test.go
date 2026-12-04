@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -338,16 +339,21 @@ func TestHooksStatusBinary(t *testing.T) {
 			if err := os.MkdirAll(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			current := filepath.Join(home, `current's "relay", build`)
+			release := filepath.Join(home, "releases", "test")
+			if err := os.MkdirAll(release, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(release, filepath.Join(home, "current")); err != nil {
+				t.Fatal(err)
+			}
+			current := filepath.Join(home, "current", `relay's "binary"`)
 			old := filepath.Join(home, `old's "relay", build`)
 			hint := "; run " + quoteHookBinary(current) + " agent-hooks install"
-			for _, tc := range []struct {
-				name, path, want string
-				remove           bool
-			}{
-				{"current", current, "installed", false},
-				{"different", old, "installed, but calls a different build: " + old + hint, false},
-				{"missing", old, "installed, but calls " + old + ", which no longer exists" + hint, true},
+			for _, tc := range []struct{ name, path, remove, want string }{
+				{"current", current, "", "installed"},
+				{"different", old, "", "installed, but calls a different build: " + old + hint},
+				{"missing", old, old, "installed, but calls " + old + ", which no longer exists" + hint},
+				{"dangling current", current, release, "installed, but calls " + current + ", which no longer exists" + hint},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					if err := os.WriteFile(tc.path, nil, 0700); err != nil {
@@ -357,8 +363,8 @@ func TestHooksStatusBinary(t *testing.T) {
 					if err := manageHooks(home, tc.path, nil, "install", &out); err != nil {
 						t.Fatal(err)
 					}
-					if tc.remove {
-						if err := os.Remove(tc.path); err != nil {
+					if tc.remove != "" {
+						if err := os.RemoveAll(tc.remove); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -375,6 +381,52 @@ func TestHooksStatusBinary(t *testing.T) {
 						t.Fatal("status changed hook")
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestScriptHooksReportRexSession(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	for _, tc := range []struct {
+		agent    string
+		template func(string) []byte
+		invoke   string
+	}{
+		{"opencode", opencodePlugin, `hook.setup({
+			ui: {router: {current: () => ({type: 'session', sessionID: 'test'})}},
+			data: {session: {get: () => ({})}}
+		})?.();`},
+		{"omp", ompExtension, `hook({on(event, handler) {
+			if (event === 'session_start') handler({}, {
+				hasUI: true, sessionManager: {getSessionFile: () => 'test'}
+			});
+		}});`},
+	} {
+		t.Run(tc.agent, func(t *testing.T) {
+			home := t.TempDir()
+			stub := filepath.Join(home, "relay")
+			if err := os.WriteFile(stub, []byte(`#!/bin/sh
+{ printf '%s\n' "$*"; /bin/cat; } > "$RECORD"
+`), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, "hook.mjs"), tc.template(stub), 0600); err != nil {
+				t.Fatal(err)
+			}
+			record := filepath.Join(home, "report")
+			cmd := exec.CommandContext(t.Context(), node, "--input-type=module", "-e", "import hook from './hook.mjs';\n"+tc.invoke)
+			cmd.Dir = home
+			cmd.Env = []string{"HOME=" + home, "RECORD=" + record, "REX_BLOCK=block:11111111-2222-4333-8444-555555555555"}
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, output)
+			}
+			want := "agent-session " + tc.agent + "\n" + `{"session_id":"test"}`
+			if got := string(fileBytes(t, record)); got != want {
+				t.Fatalf("report = %q, want %q", got, want)
 			}
 		})
 	}

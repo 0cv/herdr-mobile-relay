@@ -94,6 +94,7 @@ mkdir -p "$START_RELEASE/releases/test" "$WORK_DIR/quick-home" "$WORK_DIR/quick"
 ln -s releases/test "$START_RELEASE/current"
 cp "$START_ENV" "$WORK_DIR/quick/relay.env"
 export START_BIN_DIR START_HOOK_LOG="$WORK_DIR/hooks.log"
+export XDG_CACHE_HOME="$WORK_DIR/caller-cache"
 write_stub "$START_RELEASE/current/herdr-mobile-relay" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$START_HOOK_LOG"
@@ -133,7 +134,8 @@ exec() {
 EOF
 status=0
 (
-    export HOME="$WORK_DIR/quick-home" BASH_ENV="$WORK_DIR/bash-env" HERDR_PHONE_APP_URL=relay
+    export HOME="$WORK_DIR/quick-home" XDG_CACHE_HOME="$WORK_DIR/quick-cache"
+    export BASH_ENV="$WORK_DIR/bash-env" HERDR_PHONE_APP_URL=relay
     export HERDR_RELEASE_ROOT="$START_RELEASE" HERDR_RELAY_BIN="$START_BIN_DIR/quick-relay"
     export HERDR_RELAY_ENV="$WORK_DIR/quick/relay.env" HERDR_RELAY_BACKEND=rex
     unset HERDR_DEV_TUNNEL HERDR_DEV_TRANSPORT HERDR_GATEWAY_URL HERDR_GATEWAY_SELECTION
@@ -145,5 +147,7 @@ expect "$QUICK_OUTPUT" 'Relay ready!'
 expect "$QUICK_OUTPUT" 'codex: installed'
 expect "$QUICK_OUTPUT" 'The relay process stopped.'
 [ "$(cat "$START_HOOK_LOG")" = 'agent-hooks install' ]
+[ ! -e "$XDG_CACHE_HOME/herdr-mobile-relay-rex" ] || fail "Quick Start wrote to the caller's cache"
+[ -f "$WORK_DIR/quick-cache/herdr-mobile-relay-rex/.herdr-mobile-relay-installation" ]
 
 echo "start shell tests passed"

@@ -276,14 +276,14 @@ func namedHookPaths(data []byte, event, suffix string) []string {
 
 func hookBinaryStatus(path, expected string) string {
 	hint := "; run " + quoteHookBinary(expected) + " agent-hooks install"
-	switch {
-	case path == "":
+	if path == "" {
 		return "installed, but could not read its binary path" + hint
-	case path == expected:
-		return "installed"
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return fmt.Sprintf("installed, but calls %s, which no longer exists", path) + hint
+	}
+	if path == expected {
+		return "installed"
 	}
 	return "installed, but calls a different build: " + path + hint
 }

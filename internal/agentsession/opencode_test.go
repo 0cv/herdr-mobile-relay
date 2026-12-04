@@ -20,10 +20,14 @@ func TestOpenCodePayload(t *testing.T) {
 
 func TestOpenCodePluginLifecycle(t *testing.T) {
 	home := t.TempDir()
+	binary := filepath.Join(home, `relay's "binary"`)
+	if err := os.WriteFile(binary, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	run := func(op string) {
 		t.Helper()
-		if err := manageOpenCodePlugin(home, `/relay's "binary"`, op, &out); err != nil {
+		if err := manageOpenCodePlugin(home, binary, op, &out); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,7 +47,7 @@ func TestOpenCodePluginLifecycle(t *testing.T) {
 	run("install")
 	path := filepath.Join(dir, "herdr-mobile-relay-session", "tui.js")
 	plugin := fileBytes(t, path)
-	for _, want := range []string{"herdr-tui-session.js (Apache-2.0)", string(raw(`/relay's "binary"`)), "JSON.stringify({ session_id: id })", "if (!process.env.HC_TERMINAL_SOCKET) return;"} {
+	for _, want := range []string{"herdr-tui-session.js (Apache-2.0)", string(raw(binary)), "JSON.stringify({ session_id: id })"} {
 		if !strings.Contains(string(plugin), want) {
 			t.Fatalf("missing %s", want)
 		}
@@ -127,6 +131,7 @@ import plugin from './.config/opencode/herdr-mobile-relay-session/tui.js';
 test('selection, retries, guard and disposal', async () => {
   assert.equal(plugin.id, 'herdr-mobile-relay.opencode.session-selection');
   delete process.env.HC_TERMINAL_SOCKET;
+  delete process.env.REX_BLOCK;
   assert.equal(plugin.setup({}), undefined);
   process.env.HC_TERMINAL_SOCKET = 'fake';
   let route = {type:'session', sessionID:'child'};
