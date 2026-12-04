@@ -14,6 +14,13 @@ project follows [Semantic Versioning](https://semver.org/).
   clear agents, send passwords, and use Pi's runtime slash commands from the
   phone, as on the Herdr TUI. Git worktrees stay TUI-only.
 
+### Fixed
+
+- Stopping or clearing an agent no longer reports "outcome unknown" when the
+  terminal closes before the stop returns.
+- A prompt given when starting an agent is typed even when the agent's session is
+  discovered just after it becomes ready.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added
