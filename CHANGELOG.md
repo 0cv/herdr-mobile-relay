@@ -20,9 +20,6 @@ project follows [Semantic Versioning](https://semver.org/).
   terminal closes before the stop returns.
 - A prompt given when starting an agent is typed even when the agent's session is
   discovered just after it becomes ready.
-
-### Fixed
-
 - Claude Code approvals that show the command between dashed lines, as in
   Claude Code 2.1.335, now show that command on the phone instead of a dashed
   line.
