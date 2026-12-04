@@ -19,6 +19,8 @@ const defaultCallTimeout = 15 * time.Second
 // Client is the relay's backend for a Rex server. Each operation opens its own
 // control connection, so the Client holds no connection state.
 type Client struct {
+	memoryMu   sync.Mutex
+	working    map[string]int
 	statusMu   sync.Mutex
 	version    string
 	generation uint64
@@ -29,7 +31,7 @@ type Client struct {
 }
 
 func New(socketPath string) *Client {
-	return &Client{socketPath: socketPath}
+	return &Client{socketPath: socketPath, working: make(map[string]int)}
 }
 
 type sessionInfo struct {
@@ -83,7 +85,7 @@ func (c *Client) read(ctx context.Context) (topology, error) {
 		return topology{}, err
 	}
 	defer conn.Close()
-	return readTopology(ctx, conn, sessions)
+	return c.readTopology(ctx, conn, sessions)
 }
 
 // gone reports a session or block that closed while it was being read.
@@ -102,7 +104,7 @@ type block struct {
 
 // readTopology maps sessions to workspaces, windows to tabs and every
 // terminal placed in a window to a pane.
-func readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topology, error) {
+func (c *Client) readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topology, error) {
 	t := topology{workspaces: []herdr.Workspace{}, tabs: []herdr.Tab{}, panes: []herdr.Pane{}}
 	live := make(map[string]bool)
 	for _, s := range sessions {
@@ -142,8 +144,9 @@ func readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topo
 			if b.CreatorName != TerminalCreator || b.Placement != "placed" {
 				continue
 			}
-			pane, err := readPane(ctx, conn, s.SessionID, b)
+			pane, err := c.readPane(ctx, conn, s.SessionID, b)
 			if gone(err) {
+				delete(live, b.BlockID)
 				continue
 			}
 			if err != nil {
@@ -154,11 +157,12 @@ func readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topo
 		}
 		t.workspaces = append(t.workspaces, workspace)
 	}
+	c.pruneWorking(live)
 	cleanSessionRecords(live)
 	return t, nil
 }
 
-func readPane(ctx context.Context, conn *Conn, sessionID string, b block) (herdr.Pane, error) {
+func (c *Client) readPane(ctx context.Context, conn *Conn, sessionID string, b block) (herdr.Pane, error) {
 	var process struct {
 		Foreground *Process `json:"foreground"`
 	}
@@ -172,6 +176,7 @@ func readPane(ctx context.Context, conn *Conn, sessionID string, b block) (herdr
 		return herdr.Pane{}, err
 	}
 	p := terminalPane(sessionID, b, process.Foreground, status.Records)
+	c.rememberWorking(&p, process.Foreground, status.Records)
 	if p.Agent == "" || process.Foreground == nil || process.Foreground.PID <= 1 {
 		return p, nil
 	}
@@ -185,6 +190,32 @@ func readPane(ctx context.Context, conn *Conn, sessionID string, b block) (herdr
 	}
 	p.Session.Value = resumeSession(p.Agent, process.Foreground.PID, resume.Records)
 	return p, nil
+}
+
+func (c *Client) pruneWorking(live map[string]bool) {
+	c.memoryMu.Lock()
+	defer c.memoryMu.Unlock()
+	for id := range c.working {
+		if !live[id] {
+			delete(c.working, id)
+		}
+	}
+}
+
+func (c *Client) rememberWorking(p *herdr.Pane, f *Process, records []StatusRecord) {
+	c.memoryMu.Lock()
+	defer c.memoryMu.Unlock()
+	if f != nil && f.PID > 1 && p.Agent != "" {
+		if len(records) == 0 && c.working[p.ID] == f.PID {
+			p.Status = "working"
+			return
+		}
+		if p.Status == "working" {
+			c.working[p.ID] = f.PID
+			return
+		}
+	}
+	delete(c.working, p.ID)
 }
 
 // terminalPane describes one Rex terminal as a relay pane. A block stays the
