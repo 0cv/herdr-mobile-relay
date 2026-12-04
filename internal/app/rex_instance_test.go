@@ -48,11 +48,14 @@ func TestRexInstanceDefaults(t *testing.T) {
 		t.Fatal(s.hostname)
 	}
 	unsupported := []string{
-		"self_update", "app_deploy", "pi_integration", "agent_launch", "workspace_management",
+		"self_update", "app_deploy", "pi_integration",
 		"worktree_management", "workspace_rename", "workspace_reorder", "tab_rename", "tab_reorder",
 		"secret_input", "semantic_input",
 	}
 	capabilities := s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus())
+	if !s.herdrC.CapabilityStatus().OneStepLaunch || !slices.Contains(capabilities, "agent_launch") || !slices.Contains(capabilities, "workspace_management") {
+		t.Fatalf("missing Rex launch or workspace management: %v", capabilities)
+	}
 	if !slices.Contains(capabilities, protocol.PaneSizeOptInCapability) {
 		t.Fatal("missing Resize Session")
 	}
