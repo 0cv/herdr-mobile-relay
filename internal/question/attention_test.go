@@ -41,6 +41,29 @@ const claudeBoxedApprovalView = `
 Esc to cancel · Enter to confirm
 `
 
+const claudeDashedCommandApprovalView = `
+❯ Use the Bash tool to run exactly: touch /tmp/rex-e2e-claude.txt . Then reply
+  with the single word: done
+⏺ Creating the requested empty file in /tmp
+  ⎿  $ touch /tmp/rex-e2e-claude.txt
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode"
+ below
+ Create the requested empty file in /tmp
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch /tmp/rex-e2e-claude.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /tmp from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend
+`
+
 const claudePermissionView = `
 Claude needs your permission to use Bash.
 $ npm test
@@ -150,6 +173,36 @@ func TestClassifyLiveApprovalsByAgent(t *testing.T) {
 				t.Fatalf("classification = %+v, want approval options %#v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestClassifyClaudeDashedCommandApproval(t *testing.T) {
+	got, live := ClassifyLive(claudeDashedCommandApprovalView, "claude")
+	want := []string{
+		"Yes", "Yes, and always allow access to /tmp from this project",
+		"Yes, and switch to auto mode · auto mode handles these prompts for you", "No",
+	}
+	if !live || got.Kind != AttentionApproval || got.Command != "touch /tmp/rex-e2e-claude.txt" || !reflect.DeepEqual(got.Options, want) {
+		t.Fatalf("classification = %+v, live = %v; want the command between the dashed rules", got, live)
+	}
+	if strings.Contains(got.Prompt, "╌") {
+		t.Fatalf("prompt = %q, want no dashed rules", got.Prompt)
+	}
+}
+
+func TestClaudeApprovalToolMarkerBlink(t *testing.T) {
+	screen := strings.TrimSpace(claudeDashedCommandApprovalView) + " · ctrl+x r to report unwanted prompt"
+	got := Classify(screen, "claude")
+	hidden := Classify(strings.Replace(screen, "⏺ ", "  ", 1), "claude")
+	if got.Kind != AttentionApproval || got.Command != "touch /tmp/rex-e2e-claude.txt" {
+		t.Fatalf("classification = %+v", got)
+	}
+	if hidden.Kind != got.Kind || hidden.Prompt != got.Prompt || hidden.Command != got.Command ||
+		!reflect.DeepEqual(hidden.Options, got.Options) || ApprovalFingerprint(hidden) != ApprovalFingerprint(got) {
+		t.Fatalf("blinking tool marker changed approval: visible=%+v hidden=%+v", got, hidden)
+	}
+	if !strings.Contains(got.Prompt, "Creating the requested empty file in /tmp") {
+		t.Fatalf("prompt lost the tool description: %q", got.Prompt)
 	}
 }
 

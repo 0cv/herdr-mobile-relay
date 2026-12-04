@@ -59,9 +59,9 @@ func ApprovalFingerprint(classification Classification) string {
 // A focus marker, the indentation that shifts with it, and trailing padding are
 // presentation: the same dialog with the cursor on another row is the same
 // approval and must hash to the same fingerprint. The marker class matches the
-// one ompPlanFocusPattern accepts, including ASCII ">", and requires the same
+// OMP focus markers and Claude's blinking tool dot, and requires a
 // trailing space so quoted content like ">text" is left intact.
-var approvalFocusSourcePattern = regexp.MustCompile(`(?m)^[ \t]*(?:[❯›>\x{f054}][ \t]+)?|[ \t]+$`)
+var approvalFocusSourcePattern = regexp.MustCompile(`(?m)^[ \t]*(?:[❯›>⏺\x{f054}][ \t]+)?|[ \t]+$`)
 
 func stableApprovalSource(source string) string {
 	return approvalFocusSourcePattern.ReplaceAllString(source, "")
@@ -135,7 +135,17 @@ func Classify(text, agent string) Classification {
 			command := dialog.command
 			summaryLines := approvalSummaryLines(p, kind)
 			if command == "" {
-				command = approvalCommand(summaryLines)
+				commandLines := summaryLines
+				if kind == agentkind.Claude {
+					lines := p.trimmed()
+					for i := len(lines) - 1; i > 0; i-- {
+						if lines[i] == "Bash command" && pureRule.MatchString(lines[i-1]) {
+							commandLines = lines[i+1:]
+							break
+						}
+					}
+				}
+				command = approvalCommand(commandLines)
 			}
 			return Classification{
 				Kind:           AttentionApproval,
@@ -167,7 +177,13 @@ func approvalSummaryLines(p *pane, kind string) []string {
 	isHermes := kind == agentkind.Hermes
 	isAgy := kind == agentkind.Agy
 	if !isHermes && !isAgy {
-		return paneSummaryLines(p)
+		lines := paneSummaryLines(p)
+		if kind == agentkind.Claude {
+			for i, line := range lines {
+				lines[i] = strings.TrimSpace(strings.TrimPrefix(line, "⏺ "))
+			}
+		}
+		return lines
 	}
 	// Remove volatile chrome before applying the summary tail limit. A repaint
 	// must not evict stable dialog content from the fingerprint inputs.
