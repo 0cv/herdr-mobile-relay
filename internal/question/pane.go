@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	chromePattern       = regexp.MustCompile(`(?i)^(?:[\s─━═_—│|◔◑◕●┃┆┊╭╮╯╰├┤┬┴┼┌┐└┘]+|.*\besc to cancel\b|.*\btype to queue\b|[◔◑◕●]\s+(?:shell|bash).*)$`)
+	chromePattern       = regexp.MustCompile(`(?i)^(?:[\s─━═╌_—│|◔◑◕●┃┆┊╭╮╯╰├┤┬┴┼┌┐└┘]+|.*\besc to cancel\b|.*\btype to queue\b|[◔◑◕●]\s+(?:shell|bash).*)$`)
 	promptSkipPattern   = regexp.MustCompile(`(?i)^(?:bash command|do you want to proceed\??|would you like to run\b.*|environment:\s*\w+|press enter to confirm\b.*|esc to cancel\b.*)$`)
 	turnDurationPattern = regexp.MustCompile(
 		`(?i)^[^\p{L}\p{N}]*\p{L}+(?:ed|ing)\s+for\s+(?:\d+h\s*)?(?:\d+m\s*)?\d+s\b`,
