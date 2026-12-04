@@ -18,12 +18,6 @@ func (c *Client) WorkspaceCreate(context.Context, string, string) (*herdr.Create
 	return nil, unsupported()
 }
 
-func (c *Client) WorkspaceRename(context.Context, string, string) error { return unsupported() }
-
-func (c *Client) WorkspaceMove(context.Context, string, int) error { return unsupported() }
-
-func (c *Client) WorkspaceMoveBlock(context.Context, []string, string) error { return unsupported() }
-
 func (c *Client) WorkspaceClose(context.Context, string, bool) error { return unsupported() }
 
 func (c *Client) WorktreeList(context.Context, string) (*herdr.WorktreeListResult, error) {
@@ -46,10 +40,6 @@ func (c *Client) TabCreate(context.Context, string, string, string) (*herdr.Crea
 	return nil, unsupported()
 }
 
-func (c *Client) TabRename(context.Context, string, string) error { return unsupported() }
-
-func (c *Client) TabMove(context.Context, string, int) error { return unsupported() }
-
 func (c *Client) PaneRun(context.Context, string, []string) error { return unsupported() }
 
 func (c *Client) AgentGet(context.Context, string) (*herdr.AgentInfo, error) {
@@ -63,8 +53,6 @@ func (c *Client) StartAgent(context.Context, string, string, string, int, ...str
 func (c *Client) RenameAgent(context.Context, string, string) error { return unsupported() }
 
 func (c *Client) StopPane(context.Context, string) error { return unsupported() }
-
-func (c *Client) SendSecret(context.Context, string, string) error { return unsupported() }
 
 func (c *Client) IntegrationStatus(context.Context) ([]byte, error) { return []byte("{}"), nil }
 
