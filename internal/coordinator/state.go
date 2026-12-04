@@ -337,6 +337,18 @@ func (s *State) PaneSessionCurrent(paneID string, generation int64) bool {
 func (s *State) BumpGeneration(paneID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.bumpGenerationLocked(paneID)
+}
+
+func (s *State) bumpCurrentGeneration(paneID string, generation int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.generation[paneID] == generation {
+		s.bumpGenerationLocked(paneID)
+	}
+}
+
+func (s *State) bumpGenerationLocked(paneID string) {
 	s.generation[paneID]++
 	rec := s.panes[paneID]
 	if rec != nil {

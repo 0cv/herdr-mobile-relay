@@ -117,7 +117,7 @@ func NewDispatcher(client backend.Backend, state *State, journal *activity.Journ
 		watcherCtx:      watcherCtx,
 		watcherCancel:   watcherCancel,
 	}
-	dispatcher.scheduler.SetGenerationCurrent(state.PaneSessionCurrent)
+	dispatcher.scheduler.state = state
 	if journal != nil {
 		dispatcher.activities.journal = journal
 	}
@@ -214,6 +214,9 @@ func (d *Dispatcher) paneSessionCurrent(token WorkerToken, requestID, action str
 }
 
 func (d *Dispatcher) paneSessionError(token WorkerToken) error {
+	if token.launchIdentity != nil {
+		return d.state.launchIdentityCurrent(token.PaneID, *token.launchIdentity)
+	}
 	generation, active := d.state.PaneSession(token.PaneID)
 	if generation != token.Generation || (!active && !token.AllowAbsent) {
 		return ErrPaneReplaced
@@ -489,7 +492,7 @@ func (d *Dispatcher) handleStop(ctx context.Context, req commandRequest) *Comman
 		},
 	})
 	if result.OK && !result.replayed {
-		d.state.BumpGeneration(req.paneID)
+		d.state.bumpCurrentGeneration(req.paneID, req.paneSession)
 		d.state.MarkTopologyChanged()
 		if d.profiles != nil {
 			d.profiles.Forget(req.paneID)
@@ -630,20 +633,14 @@ func (d *Dispatcher) handleAgentStart(ctx context.Context, req commandRequest) *
 			requiresEnter = requiresEnter || agentkind.Of(agent.Agent) == agentkind.Qoder
 		}
 		return EffectResult{Continuation: &EffectContinuation{
-			PaneID:      started.PaneID,
-			Generation:  started.Identity.Generation,
-			AllowAbsent: true,
-			Deadline:    time.Now().Add(commandDeadline),
+			PaneID:         started.PaneID,
+			Generation:     started.Identity.Generation,
+			AllowAbsent:    true,
+			launchIdentity: &started.Identity,
+			Deadline:       time.Now().Add(commandDeadline),
 			Runner: EffectFunc(func(promptCtx context.Context, token WorkerToken) EffectResult {
-				if !started.Identity.Valid {
-					return EffectResult{Result: d.failErr(req.requestID, "submit_prompt", started.PaneID, ErrPaneReplaced)}
-				}
-				promptCtx = herdr.WithDispatchCheck(promptCtx, func() error {
-					if err := d.state.launchIdentityCurrent(started.PaneID, started.Identity); err != nil {
-						return err
-					}
-					return herdr.CheckDispatch(ctx)
-				})
+				token.launchIdentity = &started.Identity
+				promptCtx = herdr.WithDispatchCheck(promptCtx, func() error { return herdr.CheckDispatch(ctx) })
 				if err := d.deliverPrompt(promptCtx, token, request.Prompt, requiresEnter); err != nil {
 					return EffectResult{Result: d.failErr(req.requestID, "submit_prompt", started.PaneID, err)}
 				}
@@ -719,8 +716,9 @@ func (d *Dispatcher) handleClear(ctx context.Context, req commandRequest) *Comma
 	}
 
 	result := d.schedule(ctx, req, ScheduleOptions{
-		Command:   d.command(req, "agent_clear", agentStartDeadline),
-		LedgerKey: "clear\x00" + req.paneID + "\x00" + req.requestID,
+		Command:     d.command(req, "agent_clear", agentStartDeadline),
+		AllowAbsent: d.herdr.CapabilityStatus().OneStepLaunch,
+		LedgerKey:   "clear\x00" + req.paneID + "\x00" + req.requestID,
 	}, EffectFunc(func(effectCtx context.Context, token WorkerToken) EffectResult {
 		if stale := d.paneSessionCurrent(token, req.requestID, "agent_clear"); stale != nil {
 			return EffectResult{Result: stale}
@@ -742,7 +740,7 @@ func (d *Dispatcher) handleClear(ctx context.Context, req commandRequest) *Comma
 		return EffectResult{Result: completed(req.requestID, "agent_clear", req.paneID, data), BumpGeneration: true}
 	}))
 	if result.OK && !result.replayed {
-		d.state.BumpGeneration(req.paneID)
+		d.state.bumpCurrentGeneration(req.paneID, req.paneSession)
 		d.state.MarkTopologyChanged()
 		if result.Phase != "completed_with_warning" {
 			d.profiles.Forget(req.paneID)
@@ -780,6 +778,7 @@ type paneCall struct {
 func (d *Dispatcher) callPane(ctx context.Context, req commandRequest, call paneCall) *CommandResult {
 	return d.schedule(ctx, req, ScheduleOptions{
 		Command:     d.command(req, call.action, commandDeadline),
+		AllowAbsent: call.bumpGeneration,
 		LedgerKey:   call.ledgerKey,
 		PayloadHash: call.payloadHash,
 	}, EffectFunc(func(effectCtx context.Context, token WorkerToken) EffectResult {
