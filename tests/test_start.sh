@@ -150,4 +150,12 @@ expect "$QUICK_OUTPUT" 'The relay process stopped.'
 [ ! -e "$XDG_CACHE_HOME/herdr-mobile-relay-rex" ] || fail "Quick Start wrote to the caller's cache"
 [ -f "$WORK_DIR/quick-cache/herdr-mobile-relay-rex/.herdr-mobile-relay-installation" ]
 
+CUSTOM_ROOT_OUTPUT="$(
+    export HOME="$WORK_DIR/quick-home" HERDR_RELAY_BACKEND=rex START_HOOK_LOG="$WORK_DIR/custom-root-hooks.log"
+    export INSTALL_ROOT="$START_RELEASE" HERDR_RELEASE_ROOT="$WORK_DIR/previous-release"
+    install_setup_agent_hooks
+)"
+expect "$CUSTOM_ROOT_OUTPUT" 'codex: installed'
+[ "$(cat "$WORK_DIR/custom-root-hooks.log")" = 'agent-hooks install' ]
+
 echo "start shell tests passed"

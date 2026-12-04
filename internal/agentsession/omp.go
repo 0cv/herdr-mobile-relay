@@ -5,8 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-
-	"github.com/0cv/herdr-mobile-relay/internal/atomicfile"
 )
 
 func ompExtension(binary string) []byte {
@@ -49,7 +47,7 @@ func manageOmpExtension(home, binary, operation string, output io.Writer) error 
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err
 		}
-		if _, err := atomicfile.Replace(dir, path, ".agent-hooks-*", ompExtension(binary), 0600); err != nil {
+		if err := writeHookFile(path, ompExtension(binary), 0600); err != nil {
 			return err
 		}
 		state = "installed"

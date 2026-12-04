@@ -127,6 +127,45 @@ func TestHooksLifecycle(t *testing.T) {
 	}
 }
 
+func TestHooksInstallPreservesSymlinks(t *testing.T) {
+	for _, tc := range []struct{ path, want string }{
+		{".claude/settings.json", "agent-session claude"},
+		{".config/opencode/cli.json", opencodePluginName},
+		{".config/opencode/herdr-mobile-relay-session/tui.js", `["agent-session", "opencode"]`},
+		{".omp/agent/extensions/herdr-mobile-relay-session.ts", `["agent-session", "omp"]`},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			binary := filepath.Join(home, "relay")
+			if err := os.WriteFile(binary, nil, 0700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(home, tc.path)
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(t.TempDir(), filepath.Base(path))
+			if err := os.WriteFile(target, []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			if err := manageHooks(home, binary, nil, "install", &out); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.Readlink(path); err != nil || got != target {
+				t.Fatalf("hook install changed symlink %s: %q, %v", path, got, err)
+			}
+			if data := fileBytes(t, target); !bytes.Contains(data, []byte(tc.want)) {
+				t.Fatalf("no hook written to %s: %s", target, data)
+			}
+		})
+	}
+}
+
 func TestHooksAbsentAndMalformed(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -353,7 +392,7 @@ func TestHooksStatusBinary(t *testing.T) {
 				{"current", current, "", "installed"},
 				{"different", old, "", "installed, but calls a different build: " + old + hint},
 				{"missing", old, old, "installed, but calls " + old + ", which no longer exists" + hint},
-				{"dangling current", current, release, "installed, but calls " + current + ", which no longer exists" + hint},
+				{"dangling current", current, release, "installed, but calls " + current + ", which no longer exists; reinstall or update the relay release first"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					if err := os.WriteFile(tc.path, nil, 0700); err != nil {

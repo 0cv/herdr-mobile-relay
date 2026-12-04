@@ -44,7 +44,7 @@ systemd_field() {
 }
 
 relay_release_root() {
-    printf '%s\n' "${HERDR_RELEASE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay}"
+    printf '%s\n' "${INSTALL_ROOT:-${HERDR_RELEASE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay}}"
 }
 
 

@@ -276,6 +276,9 @@ func namedHookPaths(data []byte, event, suffix string) []string {
 
 func hookBinaryStatus(path, expected string) string {
 	hint := "; run " + quoteHookBinary(expected) + " agent-hooks install"
+	if _, err := os.Stat(expected); os.IsNotExist(err) {
+		hint = "; reinstall or update the relay release first"
+	}
 	if path == "" {
 		return "installed, but could not read its binary path" + hint
 	}
@@ -345,6 +348,20 @@ func readJSONOrEmpty(path string) (data []byte, mode os.FileMode, absent bool, e
 		return nil, 0, false, err
 	}
 	return data, info.Mode().Perm(), false, nil
+}
+
+func writeHookFile(path string, data []byte, mode os.FileMode) error {
+	target, err := filepath.EvalSymlinks(path)
+	if os.IsNotExist(err) {
+		if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+			target, err = path, nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	_, err = atomicfile.Replace(filepath.Dir(target), target, ".agent-hooks-*", data, mode)
+	return err
 }
 
 func Hooks(operation string, output io.Writer) error {
@@ -450,7 +467,7 @@ func manageHooks(home, binary string, refusedDirs []string, operation string, ou
 		fmt.Fprintln(&feedback, "Restart Claude Code, Codex, Cursor, Omp, OpenCode, Qoder and agy to load session hooks; agy reports new conversations only. Hermes, Grok and Kimi need no hook.")
 	}
 	for _, c := range changes {
-		if _, err := atomicfile.Replace(filepath.Dir(c.path), c.path, ".agent-hooks-*", c.data, c.mode); err != nil {
+		if err := writeHookFile(c.path, c.data, c.mode); err != nil {
 			return fmt.Errorf("%s: %w", c.path, err)
 		}
 	}

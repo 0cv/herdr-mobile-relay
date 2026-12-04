@@ -7,8 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-
-	"github.com/0cv/herdr-mobile-relay/internal/atomicfile"
 )
 
 const opencodePluginName = "./herdr-mobile-relay-session"
@@ -104,7 +102,7 @@ func manageOpenCodePlugin(home, binary, operation string, output io.Writer) erro
 		if err := os.MkdirAll(pluginDir, 0700); err != nil {
 			return err
 		}
-		if _, err := atomicfile.Replace(pluginDir, pluginPath, ".agent-hooks-*", opencodePlugin(binary), 0600); err != nil {
+		if err := writeHookFile(pluginPath, opencodePlugin(binary), 0600); err != nil {
 			return err
 		}
 		kept = append(kept, raw(opencodePluginName))
@@ -117,7 +115,7 @@ func manageOpenCodePlugin(home, binary, operation string, output io.Writer) erro
 			return err
 		}
 		if !bytes.Equal(data, out) {
-			if _, err := atomicfile.Replace(dir, path, ".agent-hooks-*", out, mode); err != nil {
+			if err := writeHookFile(path, out, mode); err != nil {
 				return err
 			}
 		}
