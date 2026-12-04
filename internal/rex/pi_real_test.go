@@ -16,11 +16,11 @@ func TestRealPiBridge(t *testing.T) {
 	for _, key := range []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE_ID", "HERDR_SOCKET_PATH"} {
 		t.Setenv(key, "")
 	}
-	ctx, bin, dir, addr := isolatedRex(t, false)
 	bun, err := exec.LookPath("bun")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip("Bun required for cross-runtime integration")
 	}
+	ctx, bin, dir, addr := isolatedRex(t, false)
 	module, err := filepath.Abs("../../relay/pi-command-bridge/bridge.mjs")
 	if err != nil {
 		t.Fatal(err)
