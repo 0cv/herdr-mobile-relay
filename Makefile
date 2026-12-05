@@ -128,6 +128,7 @@ shell-check:
 	bash tests/test_start.sh
 	bash tests/test_plugin_install_service.sh
 	bash tests/test_plugin_setup_menu.sh
+	bash tests/test_restart_services.sh
 	bash tests/test_change_hostname.sh
 	bash tests/test_gateway_deploy.sh
 	bash tests/test_plugin_build.sh

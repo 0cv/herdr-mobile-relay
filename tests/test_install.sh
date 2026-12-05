@@ -4,6 +4,7 @@ set -eu
 REPO_DIR=$(CDPATH='' cd "${0%/*}/.." && pwd)
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/herdr-install-test.XXXXXX")
 trap 'status=$?; rm -rf "$WORK_DIR"; exit $status' EXIT INT TERM
+go_tool="$(go env GOROOT)/bin/go"
 
 # Load the installer functions without executing main.
 sed '$d' "$REPO_DIR/install.sh" > "$WORK_DIR/install-functions.sh"
@@ -260,5 +261,70 @@ run_signal_install wget commits
 run_signal_install wget archive
 run_signal_install curl commits
 run_signal_install curl archive
+
+(
+    export HOME="$WORK_DIR/version-home" XDG_CONFIG_HOME="$WORK_DIR/version-config" XDG_CACHE_HOME="$WORK_DIR/version-cache"
+    export INSTALL_ROOT="$WORK_DIR/version-install" BIN_DIR="$WORK_DIR/version-bin" WORK_DIR
+    unset VERSION ALLOW_DOWNGRADE HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_BACKEND
+    resolve_install_roots
+    prepare_install_roots "$INSTALL_ROOT" "$config_root" "$cache_root"
+
+    mkdir -p "$WORK_DIR/bundle" "$INSTALL_ROOT/releases/previous"
+    previous_manifest="$INSTALL_ROOT/releases/previous/release-manifest.json"
+    ln -s releases/previous "$INSTALL_ROOT/current"
+    cat > "$WORK_DIR/bundle/herdr-mobile-relay" <<'EOF'
+#!/bin/sh
+case "$1" in
+    verify-release|seal-release|prune-releases) exit 0 ;;
+    activate-release) ln -sfn "$3" "$2/current" ;;
+    *) exit 1 ;;
+esac
+EOF
+    chmod +x "$WORK_DIR/bundle/herdr-mobile-relay"
+    cat > "$WORK_DIR/reinstall.sh" <<'EOF'
+. "$WORK_DIR/install-functions.sh"
+herdr_download_token=
+fetch_json() { printf '{"sha":"%040d"}\n' 0; }
+fetch() {
+    case "$1" in
+        */checksums.txt)
+            printf '{\n  "version": "%s",\n  "revision": "%040d"\n}\n' "$version" 0 > "$WORK_DIR/bundle/release-manifest.json"
+            tar -czf "$WORK_DIR/bundle.tar.gz" -C "$WORK_DIR/bundle" .
+            printf '%s  %s\n' "$(sha256_file "$WORK_DIR/bundle.tar.gz")" "$archive" > "$2"
+            ;;
+        *) cp "$WORK_DIR/bundle.tar.gz" "$2" ;;
+    esac
+}
+main "$@"
+EOF
+    printf '{"schema":1,"version":"1.10.0","revision":"fixture","target":"linux/amd64","files":{"herdr-mobile-relay":"fixture"}}\n' > "$previous_manifest"
+    if sh "$WORK_DIR/reinstall.sh" 1.9.9 > "$WORK_DIR/refusal" 2>&1; then exit 1; fi
+    grep -F 'could not determine the current release version' "$WORK_DIR/refusal"
+    test "$(readlink "$INSTALL_ROOT/current")" = releases/previous
+
+    printf '{\n  "version": "1.10.0"\n}\n' > "$previous_manifest"
+    if sh "$WORK_DIR/reinstall.sh" 1.9.9 > "$WORK_DIR/refusal" 2>&1; then exit 1; fi
+    grep -F 'refusing to downgrade from 1.10.0 to 1.9.9' "$WORK_DIR/refusal"
+    test "$(readlink "$INSTALL_ROOT/current")" = releases/previous
+
+    cat > "$WORK_DIR/old-worker.go" <<'EOF'
+package main
+import ("os"; "os/exec"; "syscall")
+func main() {
+    lock, err := os.OpenFile(os.Args[1], os.O_CREATE|os.O_RDWR, 0600)
+    if err != nil { panic(err) }
+    defer lock.Close()
+    if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil { panic(err) }
+    cmd := exec.Command("sh", os.Args[2:]...)
+    cmd.Stderr = os.Stderr
+    if err := cmd.Run(); err != nil { panic(err) }
+}
+EOF
+    GOTOOLCHAIN=local "$go_tool" run "$WORK_DIR/old-worker.go" "$INSTALL_ROOT/update.lock" "$WORK_DIR/reinstall.sh" 1.10.0
+    grep -F '"version": "1.10.0"' "$INSTALL_ROOT/current/release-manifest.json"
+    printf '{"version":"1.10.0"}\n' > "$INSTALL_ROOT/current/release-manifest.json"
+    ALLOW_DOWNGRADE=1 sh "$WORK_DIR/reinstall.sh" 1.9.9
+    grep -F '"version": "1.9.9"' "$INSTALL_ROOT/current/release-manifest.json"
+)
 
 echo "install shell tests passed"
