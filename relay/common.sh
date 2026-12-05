@@ -2005,7 +2005,7 @@ prepare_core_directory() {
 }
 
 resolve_relay_instance() {
-    local recorded="" selected="${HERDR_RELAY_BACKEND:-}"
+    local recorded="" selected="${HERDR_RELAY_BACKEND:-}" default_tailscale_port
     if [ -n "${HERDR_RELAY_ENV:-}" ] && [ -f "$HERDR_RELAY_ENV" ]; then
         recorded="$(env_file_value "$HERDR_RELAY_ENV" HERDR_RELAY_BACKEND)"
     fi
@@ -2015,8 +2015,21 @@ resolve_relay_instance() {
     fi
     HERDR_RELAY_BACKEND="${selected:-${recorded:-herdr}}"
     case "$HERDR_RELAY_BACKEND" in
-        herdr) RELAY_INSTANCE_SUFFIX="" ;;
-        hc|rex) RELAY_INSTANCE_SUFFIX="-$HERDR_RELAY_BACKEND" ;;
+        herdr)
+            RELAY_INSTANCE_SUFFIX=""
+            RELAY_DEFAULT_PORT=8375
+            default_tailscale_port=8443
+            ;;
+        hc)
+            RELAY_INSTANCE_SUFFIX="-hc"
+            RELAY_DEFAULT_PORT=8377
+            default_tailscale_port=8444
+            ;;
+        rex)
+            RELAY_INSTANCE_SUFFIX="-rex"
+            RELAY_DEFAULT_PORT=8379
+            default_tailscale_port=8445
+            ;;
         *) echo "HERDR_RELAY_BACKEND must be herdr, hc or rex." >&2; return 1 ;;
     esac
     RELAY_INSTANCE_NAME="herdr-mobile-relay$RELAY_INSTANCE_SUFFIX"
@@ -2024,20 +2037,13 @@ resolve_relay_instance() {
     RELAY_LAUNCHD_LABEL="com.$RELAY_SYSTEMD_LABEL"
     RELAY_LOG_DIR="$HOME/Library/Logs/$RELAY_INSTANCE_NAME"
     RELAY_CLOUDFLARED_CONFIG="$HOME/.cloudflared/config-$RELAY_INSTANCE_NAME.yml"
-    RELAY_DEFAULT_PORT=8375
-    RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-8443}"
+    RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-$default_tailscale_port}"
     if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
         export HERDR_RELAY_ENV="${HERDR_RELAY_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/$RELAY_INSTANCE_NAME/relay.env}"
         recorded="$(env_file_value "$HERDR_RELAY_ENV" HERDR_RELAY_BACKEND)"
         if [ -n "$recorded" ] && [ "$recorded" != "$HERDR_RELAY_BACKEND" ]; then
             echo "The $(relay_backend_name) relay requires its own environment: $HERDR_RELAY_ENV" >&2
             return 1
-        fi
-        RELAY_DEFAULT_PORT=8377
-        RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-8444}"
-        if [ "$HERDR_RELAY_BACKEND" = rex ]; then
-            RELAY_DEFAULT_PORT=8379
-            RELAY_TAILSCALE_PORT="${HERDR_TAILSCALE_PORT:-8445}"
         fi
         export HERDR_RELAY_PORT="${HERDR_RELAY_PORT:-$RELAY_DEFAULT_PORT}"
         export HERDR_RELAY_PLUGIN_PORT="${HERDR_RELAY_PLUGIN_PORT:-$((RELAY_DEFAULT_PORT + 1))}"
