@@ -125,6 +125,11 @@ tty_setup() {
         script -q -e -c "'$REPO_DIR/relay/tailscale-setup.sh'" /dev/null
     fi
 }
+mkdir -p "$WORK/rex-prerequisites"
+printf "HERDR_TAILSCALE_PORT='8445'\n" > "$WORK/rex-prerequisites/relay.env"
+HERDR_RELAY_BACKEND=rex HERDR_RELAY_ENV="$WORK/rex-prerequisites/relay.env" \
+    /bin/bash "$REPO_DIR/relay/setup.sh" --tailscale-prerequisites > "$WORK/out" 2>&1
+grep -Fq 'Prerequisites and local configuration are ready.' "$WORK/out"
 if run tailscale-setup.sh; then echo 'unattended setup accepted' >&2; exit 1; fi
 test ! -e "$HERDR_RELAY_ENV"
 assert_absent 'tailscale serve' "$FAKE_LOG"
@@ -341,14 +346,24 @@ run tailscale-off.sh
 grep -q 'systemctl --user disable --now' "$FAKE_LOG" || grep -q 'systemctl --user stop' "$FAKE_LOG"
 assert_absent '^HERDR_TAILSCALE_PORT=' "$HERDR_RELAY_ENV"
 if command -v script >/dev/null 2>&1; then
+    installed="$HERDR_RELEASE_ROOT/current/herdr-mobile-relay"
+    cat > "$installed" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_LOG"
+[ "${FAIL_HOOKS:-}" != 1 ] || exit 1
+echo 'codex: installed'
+EOF
+    chmod +x "$installed"
     (
         export HERDR_RELAY_BACKEND=rex HERDR_RELAY_ENV="$HOME/rex/relay.env"
         unset HERDR_GATEWAY_URL HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT
         : > "$FAKE_LOG"
         ({ printf 'y\n'; /bin/sleep 1; } | tty_setup) > "$WORK/out" 2>&1
         grep -q 'serve --bg --port 8445 --relay-port 8379' "$FAKE_LOG"
+        grep -Fq 'codex: installed' "$WORK/out"
         test -f "$HOME/.config/systemd/user/herdr-mobile-relay-rex.service"
         run setup-link.sh
+        [ "$(grep -c '^agent-hooks install$' "$FAKE_LOG")" -eq 1 ]
         run tailscale-off.sh
         grep -q 'tailscale off --port 8445 --relay-port 8379' "$FAKE_LOG"
     )
@@ -357,7 +372,9 @@ if command -v script >/dev/null 2>&1; then
     mkdir -p "$HOME/.config/systemd/user"
     printf 'TUI sentinel\n' > "$HOME/.config/systemd/user/herdr-mobile-relay.service"
     : > "$FAKE_LOG"
-    ({ printf 'y\n'; /bin/sleep 1; } | tty_setup) > "$WORK/out" 2>&1
+    ({ printf 'y\n'; /bin/sleep 1; } | FAIL_HOOKS=1 tty_setup) > "$WORK/out" 2>&1
+    grep -Fq 'Relay setup succeeded, but agent hook installation failed.' "$WORK/out"
+    grep -Fq '[fake QR]' "$WORK/out"
     grep -q 'serve --bg --port 8444 --relay-port 8377' "$FAKE_LOG"
     grep -q 'tailscale address --port 8444' "$FAKE_LOG"
     grep -q "HERDR_TAILSCALE_PORT='8444'" "$HERDR_RELAY_ENV"
@@ -368,7 +385,10 @@ if command -v script >/dev/null 2>&1; then
     assert_absent 'port 8443|herdr-remote|herdr-mobile-relay\.service' "$FAKE_LOG"
     grep -Fx 'TUI sentinel' "$HOME/.config/systemd/user/herdr-mobile-relay.service"
     : > "$FAKE_LOG"
+    rm "$installed"
     ({ printf 'y\n'; /bin/sleep 1; } | HERDR_TAILSCALE_PORT=8555 tty_setup) > "$WORK/out" 2>&1
+    grep -Fq 'To enable Conversation for Codex, OpenCode, Omp, Cursor, Qoder and agy, run "herdr-mobile-relay agent-hooks install" from an installed release.' "$WORK/out"
+    assert_absent '^agent-hooks' "$FAKE_LOG"
     grep -q 'serve --bg --port 8555 --relay-port 8377' "$FAKE_LOG"
     run setup-link.sh
     grep -q 'tailscale address --port 8555' "$FAKE_LOG"

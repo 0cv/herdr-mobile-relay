@@ -13,7 +13,9 @@ Install a relay release with Rex support. Open the setup menu printed by the
 installer, or open **Setup** in the Herdr plugin. The menu offers **Rex**
 alongside the other detected relays when it finds the Rex server's socket,
 `REX_SERVER` (set in every Rex terminal), `rex` on PATH, or a Rex relay already
-configured. If only Rex is detected, it goes straight to the transport choices.
+configured. If only Rex is detected, the menu goes straight to the transport choices.
+Select **Both** or **All three** to set up every detected relay in turn over
+stable Cloudflare or Tailscale, with a QR for each.
 
 - **Tailscale → Always on Tailscale** publishes this relay on HTTPS port 8445.
 - **Cloudflare → Stable Tunnel** sets up a dedicated tunnel, hostname and
@@ -79,7 +81,7 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Claude Code 2.1.335 | Idle, working (with the current step), done and blocked. Permission prompts and an open dialog both reported blocked. |
 | Codex 0.173.0 | Idle, working, done and blocked. The permission prompt reported blocked without a message, and only with `approvals_reviewer="user"`, not automatic review. |
 | Pi 1.8.0 | Idle, working and done. Stock Pi has no approval prompt; blocked was not observed. |
-| OpenCode 2.4.2 | Idle and working. It ends a turn with idle and never reports done. No permission prompt was observed in the probe. |
+| OpenCode 2.4.2 | Idle and working. It ends a turn with idle and never reports done. |
 | Qoder 1.1.99 | Idle, working, blocked (folder trust) and error (shown as done). |
 | agy 1.5.18 | Idle, working, done and blocked, including folder trust and file permissions. |
 | Omp 19.2.1 | Idle, working and done. Rex drops Omp's working report at the start of each turn; the relay keeps it working until Omp reports again. |
@@ -88,9 +90,12 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Cursor 2026.10.22 | Recognised; reports no status, so it appears as unknown. |
 | Hermes | Recognised by its `~/.hermes` installation; reports no status, so it appears as unknown. |
 
-Not available on Rex: Git worktrees, phone-driven updates, app deployment and
-the WebRTC gateway transport. The Pi Integration switch stays on the Herdr TUI
-relay, which owns the shared Pi extension.
+Not available on Rex: Git worktrees, app deployment and the WebRTC gateway
+transport. The Pi Integration switch stays on the Herdr TUI relay, which owns
+the shared Pi extension.
+
+Foreground (Quick Start) Rex relays must be updated manually. An installed Rex
+service supports [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).
 
 ## Conversation
 
@@ -98,11 +103,16 @@ Conversation needs to know which session an agent is in. The Rex relay accepts
 a session only while it belongs to the process now in the foreground of that
 terminal, so a restarted agent never shows the previous one's history.
 
+Setup installs the Conversation hooks when the shared release is installed.
+Run `herdr-mobile-relay agent-hooks status` to check for stale hooks. If setup
+could not install them, run `herdr-mobile-relay agent-hooks install` from the
+installed release.
+
 | Agent | Where the session comes from | What to set up |
 | --- | --- | --- |
-| Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Either `rex skill setup` or `herdr-mobile-relay agent-hooks install`, then restart Claude Code. |
+| Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Restart Claude Code. `rex skill setup` also works. |
 | Pi | Pi's resume record in Rex (`pi --session`). | Pi 1.6.1 or later. |
-| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | `herdr-mobile-relay agent-hooks install`, then restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as below. |
+| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | Restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as below. |
 | Hermes, Grok | Their session registries, as on core. | Nothing. |
 
 The hooks run the installed relay, so they report from Rex terminals only with

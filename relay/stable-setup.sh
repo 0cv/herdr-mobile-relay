@@ -772,4 +772,6 @@ echo "✓ Stable relay verified: https://$RELAY_HOSTNAME"
 echo "  Public status, instance, version, and protocol match the local relay."
 echo ""
 cleanup
-exec "$SCRIPT_DIR/setup-link.sh" "$RELAY_HOSTNAME"
+trap - EXIT
+"$SCRIPT_DIR/setup-link.sh" "$RELAY_HOSTNAME"
+install_setup_agent_hooks

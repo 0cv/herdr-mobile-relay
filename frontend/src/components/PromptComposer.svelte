@@ -11,6 +11,7 @@
   import { relayProtocolError } from '$lib/protocol';
   import { targetRefForAgent, targetRefMatchesAgent } from '$lib/resource-id';
   import { relayStore } from '$lib/store';
+  import { promptSentMessage } from '$lib/turn-feedback';
   import { securityState } from '$lib/security';
   import { terminalDraftState } from '$lib/terminal-draft-state.svelte';
   import { terminalInputGate } from '$lib/terminal-input-gate.svelte';
@@ -277,7 +278,7 @@
     }
     const target = { ...agent };
     const identity = targetRef!;
-    const sentMessage = adapter?.sentMessage || busySend?.sentMessage || 'Prompt sent.';
+    let sentMessage = adapter?.sentMessage || busySend?.sentMessage || 'Prompt sent.';
     const catalogTarget = slashCatalogIdentity;
     sending = true;
     composer = '';
@@ -287,7 +288,8 @@
       if (bridge) await relayStore.sendPiPrompt(target, text, piCapability!, frame!);
       else if (adapter) await adapter.send(target, text);
       else {
-        await relayStore.sendToAgent(target, { type: 'submit_prompt', text });
+        const result = await relayStore.sendToAgent(target, { type: 'submit_prompt', text });
+        sentMessage = promptSentMessage(result.data?.started, agentDisplayName(target.agent || ''), sentMessage);
         const command = promptSlashCommand(text);
         if (command && slashCatalogTarget === catalogTarget && slashCatalog.commands.some((entry) => entry.command === command)) {
           recordRecentSlashCommand(target.agent, command);

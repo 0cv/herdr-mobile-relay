@@ -23,45 +23,36 @@ type Process struct {
 type StatusRecord struct {
 	ID        string    `json:"id"`
 	State     string    `json:"state"`
-	Kind      string    `json:"kind"`
 	App       string    `json:"app"`
-	Msg       string    `json:"msg"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// AgentKind returns the agent running in a terminal and what identified it,
-// or empty strings when no known agent runs there.
-func AgentKind(foreground *Process, records []StatusRecord) (kind, source string) {
+// AgentKind returns the known agent running in a terminal, if any.
+func AgentKind(foreground *Process, records []StatusRecord) string {
 	if foreground != nil {
-		candidates := []struct{ source, name string }{
-			{"process", foreground.Name},
-			{"argv0", filepath.Base(foreground.Argv0)},
-			{"script", filepath.Base(foreground.Script)},
-		}
-		for _, c := range candidates {
-			if kind := agentkind.Of(c.name); kind != "" {
-				return kind, c.source
+		for _, name := range []string{foreground.Name, filepath.Base(foreground.Argv0), filepath.Base(foreground.Script)} {
+			if kind := agentkind.Of(name); kind != "" {
+				return kind
 			}
 		}
 	}
 	for _, r := range records {
 		if kind := agentkind.Of(r.App); kind != "" {
-			return kind, "status"
+			return kind
 		}
 	}
 	if foreground != nil {
 		for _, path := range []string{foreground.Path, foreground.InvokedPath} {
 			if strings.Contains("/"+path, "/.hermes/") {
-				return "hermes", "path"
+				return "hermes"
 			}
 		}
 	}
-	return "", ""
+	return ""
 }
 
 // Status folds a terminal's status records into the relay's status: a blocked
-// record anywhere wins, then the record without an id. The record it used is
-// returned for its kind and message.
+// record anywhere wins, then the record without an id.
 func Status(records []StatusRecord) (string, StatusRecord) {
 	for _, r := range records {
 		if r.State == "blocked" {

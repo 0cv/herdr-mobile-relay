@@ -40,16 +40,6 @@ func (m *PaneSizer) Leased(paneID, terminalID string) bool {
 		!s.attach.ended() && s.leases.HeldAt(m.now())
 }
 
-func (s *sizedPane) target(now time.Time) (int, int) {
-	cols, rows := s.leases.ActiveAt(now).Narrowest()
-	// Core attaches always specify both dimensions: width-only leases retain
-	// the acquisition height, rather than following later desktop height changes.
-	if rows == 0 {
-		rows = s.baselineRows
-	}
-	return cols, rows
-}
-
 func (m *PaneSizer) drop(id string, gone bool) {
 	if s := m.panes[id]; s != nil {
 		s.attach.Close()
@@ -74,7 +64,7 @@ func (m *PaneSizer) validate(ctx context.Context, id string, s *sizedPane) error
 }
 
 func (m *PaneSizer) reconcile(id string, s *sizedPane) error {
-	cols, rows := s.target(m.now())
+	cols, rows := s.leases.TargetAt(m.now(), s.baselineRows)
 	if cols == 0 {
 		m.drop(id, false)
 		return nil
@@ -136,7 +126,7 @@ func (m *PaneSizer) Acquire(ctx context.Context, clientID, paneID string, column
 		s = &sizedPane{terminalID: m.client.pane(*t).TerminalID, baselineRows: t.Rows, columns: t.Cols, rows: t.Rows, leases: make(panesize.Leases)}
 	}
 	s.leases[clientID] = panesize.Lease{Columns: columns, Rows: rows, ExpiresAt: m.now().Add(panesize.LeaseTTL)}
-	cols, height := s.target(m.now())
+	cols, height := s.leases.TargetAt(m.now(), s.baselineRows)
 	if s.attach == nil {
 		a, err := m.client.attach(opCtx, paneID, cols, height)
 		if err != nil {
@@ -180,11 +170,7 @@ func (m *PaneSizer) Release(ctx context.Context, clientID, paneID string, immedi
 		delete(m.gone, paneID)
 		return err
 	}
-	if immediate {
-		delete(s.leases, clientID)
-	} else {
-		s.leases.Shorten(clientID, m.now().Add(panesize.ReleaseGrace))
-	}
+	s.leases.Release(clientID, immediate, m.now())
 	return m.reconcile(paneID, s)
 }
 
@@ -199,7 +185,7 @@ func (m *PaneSizer) ReleaseClient(ctx context.Context, clientID string) error {
 			continue
 		}
 		delete(s.leases, clientID)
-		if cols, _ := s.target(m.now()); cols == 0 {
+		if cols, _ := s.leases.TargetAt(m.now(), s.baselineRows); cols == 0 {
 			m.drop(id, false)
 			continue
 		}
@@ -217,7 +203,7 @@ func (m *PaneSizer) sweep(ctx context.Context) {
 			continue
 		}
 		s.leases.RemoveExpired(m.now())
-		if cols, _ := s.target(m.now()); cols == 0 {
+		if cols, _ := s.leases.TargetAt(m.now(), s.baselineRows); cols == 0 {
 			m.drop(id, false)
 			continue
 		}
@@ -262,7 +248,7 @@ func (m *PaneSizer) ReadGeometry(clientID, paneID string) (int, int, bool) {
 	if _, ok := s.leases.ActiveAt(m.now())[clientID]; !ok {
 		return 0, 0, false
 	}
-	cols, rows := s.target(m.now())
+	cols, rows := s.leases.TargetAt(m.now(), s.baselineRows)
 	return cols, rows, true
 }
 

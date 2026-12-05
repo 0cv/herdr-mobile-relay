@@ -96,6 +96,7 @@ func TestManagerCheckPreservesActiveUpdateState(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	transport := blockingRoundTripper{started: make(chan struct{}), release: make(chan struct{})}
 	manager.client = &http.Client{Transport: transport}
@@ -121,6 +122,7 @@ func TestManagerCheckRecoversStaleWorkerState(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	if err := writeState(filepath.Join(runtimeDir, "update-state.json"), State{
 		State:          "installing",
@@ -173,6 +175,7 @@ func TestManagerReconcilesStaleAvailableStateFromPreviousRuntime(t *testing.T) {
 		"0.10.1",
 		nextTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	state := manager.State()
 	if state.State != "current" || state.CanInstall ||
@@ -198,19 +201,74 @@ func TestManagerEligibilityRequiresReleasedBuildAndHerdr(t *testing.T) {
 		version:  "1.2.3",
 		revision: currentTestRevision,
 	}
-	if eligible, reason := manager.eligibility(); !eligible || reason != "" {
+	if eligible, reason := manager.CanUpdate(); !eligible || reason != "" {
 		t.Fatalf("eligible build rejected: eligible=%v reason=%q", eligible, reason)
 	}
 
 	manager.version = "v1.2.3-dev"
-	if eligible, reason := manager.eligibility(); eligible || !strings.Contains(reason, "released") {
+	if eligible, reason := manager.CanUpdate(); eligible || !strings.Contains(reason, "released") {
 		t.Fatalf("development build accepted: eligible=%v reason=%q", eligible, reason)
 	}
 
 	manager.version = "1.2.3"
 	manager.herdrBin = filepath.Join(t.TempDir(), "missing-herdr")
-	if eligible, reason := manager.eligibility(); eligible || !strings.Contains(reason, "unavailable") {
+	if eligible, reason := manager.CanUpdate(); eligible || !strings.Contains(reason, "unavailable") {
 		t.Fatalf("missing Herdr accepted: eligible=%v reason=%q", eligible, reason)
+	}
+}
+
+func TestNativeUpdateRequiresInstalledService(t *testing.T) {
+	manager := &Manager{nativeBackend: "hc", version: "1.2.3", revision: currentTestRevision}
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
+	if eligible, reason := manager.CanUpdate(); eligible || !strings.Contains(reason, "install.sh") {
+		t.Fatalf("foreground: %v, %q", eligible, reason)
+	}
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "1")
+	if eligible, reason := manager.CanUpdate(); !eligible || reason != "" {
+		t.Fatalf("service: %v, %q", eligible, reason)
+	}
+}
+
+func TestNativeUpdateRequiresCurrentReleaseToMatchRunningRelay(t *testing.T) {
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "1")
+	root := t.TempDir()
+	manager := NewManager(root, t.TempDir(), "", "1.2.3", currentTestRevision, "http://127.0.0.1/healthz", "rex")
+	if err := writeState(manager.statePath(), State{
+		State:            "available",
+		AvailableVersion: "1.2.4",
+		TargetRevision:   nextTestRevision,
+		CanInstall:       true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, version, revision string
+	}{
+		{"matches", "1.2.3", strings.ToUpper(currentTestRevision)},
+		{"different version", "1.2.4", currentTestRevision},
+		{"different revision", "1.2.3", nextTestRevision},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			current := filepath.Join(root, "releases", test.name)
+			writeWorkerTestRelease(t, current, test.version, test.revision)
+			if err := Activate(root, current); err != nil {
+				t.Fatal(err)
+			}
+			state := manager.State()
+			if test.name == "matches" {
+				if state.State != "available" || !state.CanInstall || state.Reason != "" {
+					t.Fatalf("matching release: %#v", state)
+				}
+				return
+			}
+			if state.State != "blocked" || state.CanInstall || !strings.Contains(state.Reason, "Restart the relay to finish the manual install") {
+				t.Fatalf("mismatched release: %#v", state)
+			}
+			if _, scheduled, err := manager.Schedule(t.Context(), state.AvailableVersion, state.TargetRevision, false, ""); err == nil ||
+				err.Error() != state.Reason || scheduled != state {
+				t.Fatalf("schedule result = %#v, error = %v", scheduled, err)
+			}
+		})
 	}
 }
 
@@ -236,6 +294,7 @@ func TestFetchReleaseRequiresExactTagCommit(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	manager.apiBase = server.URL
 	manager.client = server.Client()
@@ -334,6 +393,7 @@ func TestFetchReleaseFallsBackToLatestReleaseRedirectAfterAPIFailure(t *testing.
 				"1.2.3",
 				currentTestRevision,
 				"http://127.0.0.1:8375/healthz",
+				"",
 			)
 			manager.apiBase = api.URL
 			manager.webBase = web.URL
@@ -371,6 +431,7 @@ func TestManagerSchedulesExactHerdrPluginJob(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	manager.state = State{
 		State:             "available",
@@ -434,6 +495,7 @@ func TestManagerSweepsFinishedWorkersBeforeLaunchAndOnCheck(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	manager.state = State{
 		State:            "available",
@@ -490,6 +552,7 @@ func TestManagerRecoversOrphanedPluginUpdateState(t *testing.T) {
 				"1.2.3",
 				currentTestRevision,
 				"http://127.0.0.1/healthz",
+				"",
 			)
 			state := manager.State()
 			if state.State != "failed" ||
@@ -529,6 +592,7 @@ func TestManagerPreservesUpdateStateOwnedByWorker(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1/healthz",
+		"",
 	)
 	if state := manager.State(); state.State != "installing" || state.Error != "" {
 		t.Fatalf("state = %#v", state)
@@ -555,6 +619,7 @@ func TestManagerAllowsScheduledUpdateStartupGrace(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1/healthz",
+		"",
 	)
 	if state := manager.State(); state.State != "scheduled" {
 		t.Fatalf("state = %#v", state)
@@ -580,6 +645,7 @@ func TestManagerReconcilesCompletedPluginUpdateAfterRestart(t *testing.T) {
 		"1.2.4",
 		strings.ToUpper(nextTestRevision),
 		"http://127.0.0.1/healthz",
+		"",
 	)
 	state := manager.State()
 	if state.State != "succeeded" ||
@@ -610,6 +676,7 @@ func TestManagerReconcilesFailedInstalledPluginUpdate(t *testing.T) {
 		"1.2.4",
 		nextTestRevision,
 		"http://127.0.0.1/healthz",
+		"",
 	)
 	state := manager.State()
 	if state.State != "succeeded" ||
@@ -642,6 +709,7 @@ func TestManagerPreservesFailedPluginUpdateError(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1/healthz",
+		"",
 	)
 	state := manager.State()
 	if state.State != "failed" || state.Error != originalError {
@@ -668,6 +736,7 @@ func TestManagerStateDoesNotBlockOnReleaseCheckNetwork(t *testing.T) {
 		"1.2.3",
 		currentTestRevision,
 		"http://127.0.0.1:8375/healthz",
+		"",
 	)
 	transport := blockingRoundTripper{started: make(chan struct{}), release: make(chan struct{})}
 	manager.client = &http.Client{Transport: transport}

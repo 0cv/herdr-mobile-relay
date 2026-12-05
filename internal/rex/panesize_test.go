@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 	"github.com/0cv/herdr-mobile-relay/internal/panesize"
 )
 
 func TestResizeLeases(t *testing.T) {
-	for _, end := range []string{"release", "grace", "expiry", "disconnect", "shutdown", "closed", "drop"} {
+	for _, end := range []string{"release", "grace", "expiry", "disconnect", "shutdown", "closed", "drop", "authorization"} {
 		t.Run(end, func(t *testing.T) {
 			f, path := newFakeRex(t)
 			apiSession(f)
@@ -52,6 +53,38 @@ func TestResizeLeases(t *testing.T) {
 				if _, _, err := m.Acquire(ctx, client, id, cols, rows); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if end == "authorization" {
+				revoked := errors.New("revoked")
+				denied := herdr.WithDispatchCheck(ctx, func() error { return revoked })
+				if _, _, err := m.Acquire(denied, "a", id, 65, 0); !errors.Is(err, revoked) {
+					t.Errorf("denied acquisition = %v, want revoked", err)
+				}
+				check()
+				if m.Leased(id, id) {
+					t.Fatal("denied acquisition installed a lease")
+				}
+
+				lease("a", 65, 0)
+				check(take, "65 x 39")
+				lease("b", 80, 25)
+				check(take, "65 x 25")
+				if err := m.Release(denied, "b", id, true); !errors.Is(err, revoked) {
+					t.Errorf("denied release = %v, want revoked", err)
+				}
+				check()
+				if _, r, ok := m.ReadGeometry("b", id); !ok || r != 25 {
+					t.Fatalf("denied release changed the lease: rows=%d, present=%t", r, ok)
+				}
+				if err := m.ReleaseClient(ctx, "b"); err != nil {
+					t.Fatal(err)
+				}
+				check(take, "65 x 39")
+				if err := m.Shutdown(denied); err != nil {
+					t.Fatal(err)
+				}
+				check(disown)
+				return
 			}
 			lease("a", 65, 0)
 			check(take, "65 x 39")

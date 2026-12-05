@@ -109,6 +109,7 @@ var actionCatalog = map[string]ActionMetadata{
 	"get_conversation_updates":   readAction(),
 	"unwatch_conversation":       readAction(),
 	"install_update":             {Class: ActionMutating},
+	"interrupt_turn":             mutateAction(true, true),
 	"lease_pane_size":            mutateAction(true, false),
 	"list_directories":           readAction(),
 	"list_slash_commands":        readAction(),

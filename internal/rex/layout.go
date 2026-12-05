@@ -33,7 +33,11 @@ func (c *Client) editLayout(ctx context.Context, edit func(layoutConn) error) er
 		case "conflict":
 			code = "layout_conflict"
 		}
-		return &herdr.CLIError{Code: code, Message: re.Message}
+		refusal := &herdr.CLIError{Code: code, Message: re.Message}
+		if errors.Is(err, herdr.ErrPartiallyApplied) {
+			return errors.Join(herdr.ErrPartiallyApplied, refusal)
+		}
+		return refusal
 	}
 	return err
 }
@@ -41,6 +45,10 @@ func (c *Client) editLayout(ctx context.Context, edit func(layoutConn) error) er
 func (l layoutConn) call(method string, p map[string]string, out any) error {
 	_, err := l.Call(l.ctx, "session."+method, p, out)
 	return err
+}
+
+func (l layoutConn) write(method string, p map[string]string) error {
+	return lifecycleCall(l.ctx, l.Conn, "session."+method, p, nil)
 }
 
 func (l layoutConn) sessions() ([]string, error) {
@@ -84,7 +92,7 @@ func (l layoutConn) window(id string) (string, []string, error) {
 
 func (c *Client) WorkspaceRename(ctx context.Context, id, label string) error {
 	return c.editLayout(ctx, func(l layoutConn) error {
-		return l.call("set_label", map[string]string{"session_id": id, "label": label}, nil)
+		return l.write("set_label", map[string]string{"session_id": id, "label": label})
 	})
 }
 
@@ -94,7 +102,7 @@ func (c *Client) TabRename(ctx context.Context, id, label string) error {
 		if err != nil {
 			return err
 		}
-		return l.call("set_window_label", map[string]string{"session_id": s, "window_id": id, "label": label}, nil)
+		return l.write("set_window_label", map[string]string{"session_id": s, "window_id": id, "label": label})
 	})
 }
 
@@ -116,7 +124,7 @@ func (l layoutConn) moveSession(id, before string) error {
 	if before != "" {
 		p["before_session_id"] = before
 	}
-	return l.call("move", p, nil)
+	return l.write("move", p)
 }
 
 func (c *Client) WorkspaceMove(ctx context.Context, id string, index int) error {
@@ -147,7 +155,7 @@ func (c *Client) TabMove(ctx context.Context, id string, index int) error {
 		if before != "" {
 			p["before_window_id"] = before
 		}
-		return l.call("move_window", p, nil)
+		return l.write("move_window", p)
 	})
 }
 
@@ -167,12 +175,18 @@ func (c *Client) WorkspaceMoveBlock(ctx context.Context, ids []string, before st
 			}
 			selected[id] = true
 		}
+		moved := false
 		for _, id := range order {
-			if selected[id] {
-				if err := l.moveSession(id, before); err != nil {
-					return err
-				}
+			if !selected[id] {
+				continue
 			}
+			if err := l.moveSession(id, before); err != nil {
+				if moved {
+					return errors.Join(herdr.ErrPartiallyApplied, err)
+				}
+				return err
+			}
+			moved = true
 		}
 		return nil
 	})

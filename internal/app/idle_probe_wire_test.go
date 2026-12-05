@@ -25,6 +25,38 @@ func TestIdleProbeCapabilityOnBothBackends(t *testing.T) {
 	}
 }
 
+func TestIdleProbePublishesRawIdleWhileShowingWorking(t *testing.T) {
+	e := newFrameEnv(t)
+	s := e.server
+	s.state.EnableIdleQuestionProbe()
+	s.state.CommitEvent("pane-1", "working", 1)
+	publishInventoryForTest(t, s)
+	e.settle(t)
+
+	s.state.CommitEvent("pane-1", "idle", 1)
+	publishInventoryForTest(t, s)
+	snapshotSent := false
+	for _, frame := range e.settle(t) {
+		if frame["type"] == "agents" {
+			var agents []coordinator.AgentState
+			decodeInto(t, frame["agents"], &agents)
+			if len(agents) != 1 || agents[0].Status != "working" || agents[0].RawStatus != "idle" {
+				t.Fatalf("unexpected probe snapshot: %v", frame)
+			}
+			snapshotSent = true
+		}
+	}
+	if !snapshotSent {
+		t.Fatal("raw status change did not publish a snapshot")
+	}
+
+	agent, _ := s.state.Agent("pane-1")
+	s.commitAgent(agent, "agent_update")
+	if frame := readFrame(t, e.conn); frame["type"] != "agent_update" || frame["status"] != "working" || frame["raw_status"] != "idle" {
+		t.Fatalf("unexpected probe update: %v", frame)
+	}
+}
+
 func TestIdleProbePublishedControlsAndClear(t *testing.T) {
 	for _, kind := range []question.AttentionKind{question.AttentionQuestion, question.AttentionApproval} {
 		t.Run(string(kind), func(t *testing.T) {

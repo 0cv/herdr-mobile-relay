@@ -66,12 +66,16 @@ func TestOmpExtensionLifecycle(t *testing.T) {
 	if !bytes.Equal(data, fileBytes(t, path)) {
 		t.Fatal("not idempotent")
 	}
-	run("install", "/new")
+	newBinary := filepath.Join(home, "new")
+	if err := os.WriteFile(newBinary, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	run("install", newBinary)
 	if bytes.Equal(data, fileBytes(t, path)) {
 		t.Fatal("not updated")
 	}
 	out.Reset()
-	run("status", "")
+	run("status", newBinary)
 	if out.String() != "omp: installed\n" {
 		t.Fatal(out.String())
 	}

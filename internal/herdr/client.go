@@ -212,6 +212,8 @@ type Pane struct {
 	Cwd            string       `json:"cwd"`
 	Revision       int          `json:"revision"`
 	StateChangeSeq int64        `json:"state_change_seq"`
+	TerminalTurn   *int64       `json:"-"`
+	DesktopSeen    *int64       `json:"-"`
 	Scroll         PaneScroll   `json:"scroll"`
 	ForegroundCwd  string       `json:"foreground_cwd"`
 	Session        AgentSession `json:"agent_session"`
@@ -345,6 +347,16 @@ type PaneProcessInfo struct {
 
 type Inventory struct {
 	Panes []Pane
+}
+
+func AgentPanes(panes []Pane) []Pane {
+	agents := make([]Pane, 0, len(panes))
+	for _, pane := range panes {
+		if pane.Agent != "" {
+			agents = append(agents, pane)
+		}
+	}
+	return agents
 }
 
 func (c *Client) GetInventory(ctx context.Context) (*Inventory, error) {
@@ -709,12 +721,12 @@ func (c *Client) SendKeys(ctx context.Context, paneID string, keys []string) err
 }
 
 func pagingKeySequence(key string) string {
-	base, modifiers, ok := parseTerminalChord(key)
+	base, modifiers, ok := ParseTerminalChord(key)
 	if !ok {
 		return ""
 	}
 	var parameter, final string
-	switch base {
+	switch strings.ToLower(base) {
 	case "pageup":
 		parameter, final = "5", "~"
 	case "pagedown":

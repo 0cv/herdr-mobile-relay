@@ -15,7 +15,7 @@ func TestBackendPromptSubmitsWithoutManualInput(t *testing.T) {
 	client := newFakeBackend()
 	client.status = herdr.ServerStatus{}
 	dispatcher := newTestDispatcher(t, client, NewState(testLogger()))
-	if err := dispatcher.deliverPrompt(context.Background(), WorkerToken{PaneID: "pane-1", AllowAbsent: true}, "answer", true); err != nil {
+	if _, err := dispatcher.deliverPrompt(context.Background(), WorkerToken{PaneID: "pane-1", AllowAbsent: true}, "answer", true); err != nil {
 		t.Fatal(err)
 	}
 	if client.count("Prompt") != 1 || client.count("SendText") != 0 || client.count("SendKeys") != 0 {
@@ -92,6 +92,58 @@ func TestPromptNotStartedKeepsAction(t *testing.T) {
 				t.Fatal("prompt reached the backend")
 			}
 		})
+	}
+}
+
+type interruptBackend struct{ *fakeBackend }
+
+func (b interruptBackend) InterruptTurn(ctx context.Context, paneID string) (string, error) {
+	return "stopped", b.invoke(ctx, "InterruptTurn", paneID)
+}
+
+func TestQueuedInterruptStopsCurrentWork(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	client := interruptBackend{newFakeBackend()}
+	client.status.Features[herdr.FeatureInterruptTurn] = herdr.FeatureEvidence{State: herdr.FeatureSupported}
+	gate := newReleaseGate()
+	defer gate.open()
+	client.setHook("Prompt", gate.hook(nil))
+	state := NewState(testLogger())
+	commit := func(status string, activitySeq int64) {
+		state.CommitInventory([]*AgentState{{
+			PaneID: "t7", TerminalID: "core-t7", Agent: "codex", Status: status, ActivitySeq: activitySeq,
+		}}, state.RevisionCounter())
+	}
+	commit("working", 6)
+	d := newTestDispatcher(t, client, state)
+	go d.Handle(ctx, protocol.Inbound{Type: "submit_prompt", PaneID: "t7", Text: "hold slot"})
+	select {
+	case <-gate.entered:
+	case <-ctx.Done():
+		t.Fatal("prompt did not hold the pane slot")
+	}
+
+	admitted := make(chan struct{})
+	done := make(chan *CommandResult, 1)
+	go func() {
+		done <- d.HandleAdmitted(ctx, protocol.Inbound{Type: "interrupt_turn", PaneID: "t7"}, func() { close(admitted) })
+	}()
+	select {
+	case <-admitted:
+	case <-ctx.Done():
+		t.Fatal("Stop turn was not admitted")
+	}
+	commit("idle", 7)
+	commit("working", 7)
+	gate.open()
+	select {
+	case result := <-done:
+		if !result.OK || client.count("InterruptTurn") != 1 {
+			t.Fatalf("queued Stop turn did not interrupt the current work: result=%+v calls=%v", result, client.recorded())
+		}
+	case <-ctx.Done():
+		t.Fatal("Stop turn did not return")
 	}
 }
 

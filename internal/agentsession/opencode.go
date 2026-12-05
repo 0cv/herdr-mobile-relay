@@ -7,8 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-
-	"github.com/0cv/herdr-mobile-relay/internal/atomicfile"
 )
 
 const opencodePluginName = "./herdr-mobile-relay-session"
@@ -19,7 +17,7 @@ import { spawn } from "node:child_process";
 export default {
   id: "herdr-mobile-relay.opencode.session-selection",
   setup(api) {
-    if (!process.env.HC_TERMINAL_SOCKET && !process.env.REX_BLOCK) return;
+    if (!(process.env.HC_TERMINAL_SOCKET || process.env.REX_BLOCK)) return;
     let selected;
     function sync() {
       try {
@@ -94,16 +92,17 @@ func manageOpenCodePlugin(home, binary, operation string, output io.Writer) erro
 	pluginDir := filepath.Join(dir, "herdr-mobile-relay-session")
 	pluginPath := filepath.Join(pluginDir, "tui.js")
 	state := "not installed"
-	if found {
-		if _, err := os.Stat(pluginPath); err == nil {
-			state = "installed"
+	if operation == "status" && found {
+		state, err = hookScriptStatus(pluginPath, binary)
+		if err != nil {
+			return err
 		}
 	}
 	if operation == "install" {
 		if err := os.MkdirAll(pluginDir, 0700); err != nil {
 			return err
 		}
-		if _, err := atomicfile.Replace(pluginDir, pluginPath, ".agent-hooks-*", opencodePlugin(binary), 0600); err != nil {
+		if err := writeHookFile(pluginPath, opencodePlugin(binary), 0600); err != nil {
 			return err
 		}
 		kept = append(kept, raw(opencodePluginName))
@@ -116,7 +115,7 @@ func manageOpenCodePlugin(home, binary, operation string, output io.Writer) erro
 			return err
 		}
 		if !bytes.Equal(data, out) {
-			if _, err := atomicfile.Replace(dir, path, ".agent-hooks-*", out, mode); err != nil {
+			if err := writeHookFile(path, out, mode); err != nil {
 				return err
 			}
 		}

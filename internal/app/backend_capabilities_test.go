@@ -8,13 +8,14 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/hc"
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 	"github.com/0cv/herdr-mobile-relay/internal/protocol"
+	"github.com/0cv/herdr-mobile-relay/internal/rex"
 )
 
 func TestCoreBackendCapabilities(t *testing.T) {
 	s := testServer()
 	s.cfg.Backend = "hc"
 	want := s.effectiveCapabilitiesFor(herdr.ServerStatus{})
-	want = append(want, "agent_launch", "tab_rename", "tab_reorder", "pane_realtime_delta", "manual_terminal_input", "secret_input", "workspace_rename", "workspace_reorder", "workspace_reorder_block")
+	want = append(want, "interrupt_turn", "agent_launch", "tab_rename", "tab_reorder", "pane_realtime_delta", "manual_terminal_input", "secret_input", "workspace_rename", "workspace_reorder", "workspace_reorder_block")
 	status := hc.New("/nonexistent/core.sock").CapabilityStatus()
 	if status.Product != "" {
 		t.Fatalf("core product = %q", status.Product)
@@ -30,6 +31,14 @@ func TestCoreBackendCapabilities(t *testing.T) {
 	}
 }
 
+func TestRexDoesNotAdvertiseStopTurn(t *testing.T) {
+	s := testServer()
+	s.cfg.Backend = "rex"
+	if slices.Contains(s.effectiveCapabilitiesFor(rex.New("/nonexistent/rex.sock").CapabilityStatus()), "interrupt_turn") {
+		t.Fatal("Rex advertised Stop turn")
+	}
+}
+
 func TestTUIBackendCapabilities(t *testing.T) {
 	s := testServer()
 	client := herdr.NewClient("/nonexistent/herdr", t.TempDir()+"/missing.sock")
@@ -37,7 +46,7 @@ func TestTUIBackendCapabilities(t *testing.T) {
 	want := []string{
 		"pi_integration", "attention_classification", "clear_activities",
 		"directory_browser", "workspace_management", "worktree_management",
-		"self_update", "structured_questions", "slash_commands",
+		"structured_questions", "slash_commands",
 		"conversation_history", "conversation_activity", "conversation_edit_diffs", "workspace_inspection",
 		"semantic_input", "manual_terminal_input", "secret_input", "invitation_qr", "paging_keys",
 		"tab_rename", "agent_launch", "workspace_rename", "workspace_reorder",

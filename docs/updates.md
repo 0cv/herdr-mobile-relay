@@ -12,8 +12,26 @@ executable, web app, and runtime wrappers, verify their exact version,
 revision, and web hash after restart, and roll back the complete release if
 verification fails.
 
-Phone-driven upgrades run `herdr plugin install` in a transient worker pinned
-to the release commit.
+The standalone `install.sh` refuses to replace the current release with an
+older version. For an intentional downgrade, use `ALLOW_DOWNGRADE=1 sh
+install.sh VERSION`. Reinstalling the same version is allowed.
+
+## Update relays from the phone
+
+Open **Settings → Updates**. On the Herdr TUI relay, this still runs
+`herdr plugin install` pinned to the release commit. Core and Rex can update
+from the phone only as installed background services. The first upgrade that
+enables this is manual: install the new release and restart those services.
+Foreground core and Rex relays must still be updated manually with
+`install.sh` and started again.
+
+A phone update restarts every active installed relay service on the computer.
+A service configured to run from a checkout restarts its checkout build.
+The worker checks that the relay you asked to update reports the new release.
+If a core or Rex update fails that check, the worker switches back to the
+previous release, restarts services again, and reports whether the requesting
+relay recovered. Other services are restarted on a best-effort basis; their
+health does not trigger a rollback.
 
 ## Upgrading to v0.23.0
 
@@ -111,7 +129,7 @@ the automatic menu; it exists for unattended upgrades, not for this one.
 ## The deployment-owner role
 
 The relay-hosted app updates with its relay. For a separately hosted Cloudflare
-Pages app, configure exactly one stable relay as deployment owner with the
+Pages app, configure exactly one stable Herdr TUI relay as deployment owner with the
 `configure-app-deploy` action. The worker deploys and verifies the target app
 before it installs and restarts the relay; a failed download, compatibility
 check, deployment, or public-origin check leaves the current relay running.

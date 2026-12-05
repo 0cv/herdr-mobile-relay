@@ -22,6 +22,10 @@ const (
 	maxImmediateTopologyPolls = 3
 )
 
+type topologyReader interface {
+	ReadTopology(context.Context) (herdr.TopologySnapshot, error)
+}
+
 type Poller struct {
 	client             backend.Backend
 	state              *State
@@ -155,53 +159,47 @@ func (p *Poller) poll(ctx context.Context) {
 	}
 	token := p.state.BeginPoll()
 
-	inv, err := p.client.GetInventory(ctx)
-	if err != nil {
-		if ctx.Err() != nil {
+	var topology herdr.TopologySnapshot
+	var agentPanes []herdr.Pane
+	if reader, ok := p.client.(topologyReader); ok {
+		snapshot, err := reader.ReadTopology(ctx)
+		if err != nil {
+			p.pollFailed(ctx, "inventory poll failed", err)
 			return
 		}
-		p.recordPollFailure()
-		p.state.MarkInventoryFailure(err)
-		if p.onReconcile != nil {
-			p.onReconcile(false)
-		}
-		p.notifyInventoryChange()
-		p.logger.Warn("inventory poll failed", "error", err)
-		return
-	}
-
-	workspaces, err := p.client.WorkspaceList(ctx)
-	if err != nil {
-		if ctx.Err() != nil {
+		p.resetPollFailures()
+		topology = snapshot
+		agentPanes = herdr.AgentPanes(topology.Panes)
+	} else {
+		inv, err := p.client.GetInventory(ctx)
+		if err != nil {
+			p.pollFailed(ctx, "inventory poll failed", err)
 			return
 		}
-		p.recordPollFailure()
-		p.state.MarkInventoryFailure(err)
-		if p.onReconcile != nil {
-			p.onReconcile(false)
+		workspaces, err := p.client.WorkspaceList(ctx)
+		if err != nil {
+			p.pollFailed(ctx, "workspace inventory poll failed", err)
+			return
 		}
-		p.notifyInventoryChange()
-		p.logger.Warn("workspace inventory poll failed", "error", err)
-		return
+		p.resetPollFailures()
+		topology.Workspaces = workspaces
+		if tabs, err := p.client.TabList(ctx); err == nil {
+			topology.Tabs = tabs
+		}
+		topology.Panes, err = p.client.PaneList(ctx)
+		if err != nil {
+			topology.Panes = inv.Panes
+		}
+		agentPanes = inv.Panes
 	}
-	p.resetPollFailures()
-
-	tabs, tabErr := p.client.TabList(ctx)
-	if tabErr != nil {
-		tabs = nil
-	}
-	topologyPanes, paneErr := p.client.PaneList(ctx)
-	if paneErr != nil {
-		topologyPanes = inv.Panes
-	}
-	hydrateWorkspaceCwds(workspaces, tabs, topologyPanes)
-	agents := p.agentsFromTopology(inv.Panes, tabs)
+	hydrateWorkspaceCwds(topology.Workspaces, topology.Tabs, topology.Panes)
+	agents := p.agentsFromTopology(agentPanes, topology.Tabs)
 
 	if p.enrich != nil {
 		p.enrich(ctx, agents)
 	}
 
-	_, committed := p.state.CommitPoll(agents, workspaces, token)
+	_, committed := p.state.CommitPoll(agents, topology.Workspaces, token)
 	if !committed {
 		p.logger.Debug("discarded topology-stale inventory sample")
 		p.handleTopologyStale()
@@ -214,6 +212,19 @@ func (p *Poller) poll(ctx context.Context) {
 	}
 	p.notifyInventoryChange()
 	p.logger.Debug("inventory committed", "agents", len(agents), "topology", p.state.TopologyGeneration())
+}
+
+func (p *Poller) pollFailed(ctx context.Context, message string, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	p.recordPollFailure()
+	p.state.MarkInventoryFailure(err)
+	if p.onReconcile != nil {
+		p.onReconcile(false)
+	}
+	p.notifyInventoryChange()
+	p.logger.Warn(message, "error", err)
 }
 
 func (p *Poller) agentsFromTopology(panes []herdr.Pane, tabs []herdr.Tab) []*AgentState {
@@ -263,6 +274,8 @@ func (p *Poller) agentsFromTopology(panes []herdr.Pane, tabs []herdr.Tab) []*Age
 			Session:         pane.Session.Value,
 			SessionKind:     pane.Session.Kind,
 			ActivitySeq:     pane.StateChangeSeq,
+			terminalTurn:    pane.TerminalTurn,
+			desktopSeen:     pane.DesktopSeen,
 			PaneRevision:    pane.Revision,
 			ScrollMaxOffset: pane.Scroll.MaxOffsetFromBottom,
 			ForegroundCwd:   pane.ForegroundCwd,

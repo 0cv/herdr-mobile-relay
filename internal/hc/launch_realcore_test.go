@@ -111,7 +111,7 @@ func TestLaunchRealCore(t *testing.T) {
 	}
 	raw, err := c.terminalCall(t.Context(), "terminal.get", pane.ID, map[string]any{})
 	var launched terminal
-	if err != nil || json.Unmarshal(raw, &launched) != nil || launched.Labels["herdr.seen"] != "0" || launched.Labels["herdr.space"] != pane.WorkspaceID || launched.Labels["herdr.tab"] != pane.TabID {
+	if err != nil || json.Unmarshal(raw, &launched) != nil || launched.Labels["herdr.seen"] != "" || launched.Labels["herdr.space"] != pane.WorkspaceID || launched.Labels["herdr.tab"] != pane.TabID {
 		t.Fatalf("terminal=%s err=%v", raw, err)
 	}
 	panes, err := c.PaneList(t.Context())

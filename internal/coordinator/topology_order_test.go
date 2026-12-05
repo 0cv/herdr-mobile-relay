@@ -74,7 +74,8 @@ func TestLaunchPromptQueuedBeforeDiscovery(t *testing.T) {
 			gate := newReleaseGate()
 			defer gate.open()
 			go d.scheduler.Execute(f.ctx, ScheduleOptions{Command: Command{PaneID: pane, Deadline: time.Now().Add(10 * time.Second)}}, EffectFunc(func(ctx context.Context, _ WorkerToken) EffectResult {
-				gate.hook(nil)(ctx, fakeCall{})
+				// Hold the pane slot until both commits can run, even if topology cancels the blocker.
+				gate.hook(nil)(context.WithoutCancel(ctx), fakeCall{})
 				return EffectResult{}
 			}))
 			select {

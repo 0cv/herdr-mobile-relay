@@ -38,7 +38,7 @@ func (c *Client) SetCapabilityChangeCallback(fn func(herdr.ServerStatus)) {
 func (c *Client) serverVersion(ctx context.Context) string {
 	ctx, cancel := withDefaultTimeout(ctx)
 	defer cancel()
-	conn, err := Dial(ctx, c.socketPath, "herdr-mobile-relay", "")
+	conn, err := Dial(ctx, c.socketPath)
 	if err != nil {
 		return ""
 	}

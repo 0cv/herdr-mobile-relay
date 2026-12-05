@@ -2,10 +2,8 @@ package rex
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,19 +31,7 @@ func TestRealWorkingPromptMark(t *testing.T) {
 	if err := os.Link(exe, program); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "omp", "--", program, "-test.run=^TestWorkingReporter$").CombinedOutput()
-	if err != nil {
-		t.Fatalf("new: %s: %v", out, err)
-	}
-	var res struct {
-		Windows []struct {
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
-	}
-	if err := json.Unmarshal(out, &res); err != nil {
-		t.Fatal(err)
-	}
-	id := res.Windows[0].Blocks[0]
+	id := newLayoutSession(t, ctx, bin, addr, "omp", program, "-test.run=^TestWorkingReporter$").Windows[0].Blocks[0]
 	c := New(strings.TrimPrefix(addr, "unix://"))
 	term, err := c.openTerminal(ctx, id)
 	if err != nil {

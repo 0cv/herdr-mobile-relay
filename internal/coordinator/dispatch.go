@@ -291,6 +291,8 @@ func (d *Dispatcher) handle(ctx context.Context, in protocol.Inbound, admitted f
 		return d.handleClarifyQuestion(ctx, req)
 	case "agent_stop":
 		return d.handleStop(ctx, req)
+	case "interrupt_turn":
+		return d.handleInterruptTurn(ctx, req)
 	case "agent_rename":
 		return d.handleTabRename(ctx, req)
 	case "tab_reorder":
@@ -345,10 +347,15 @@ func (d *Dispatcher) handlePrompt(ctx context.Context, req commandRequest) *Comm
 	result := d.schedule(ctx, req, ScheduleOptions{
 		Command: d.command(req, action, commandDeadline),
 	}, EffectFunc(func(effectCtx context.Context, token WorkerToken) EffectResult {
-		if err := d.deliverPrompt(effectCtx, token, text, requiresEnter); err != nil {
+		started, err := d.deliverPrompt(effectCtx, token, text, requiresEnter)
+		if err != nil {
 			return EffectResult{Result: d.failErr(req.requestID, action, req.paneID, err)}
 		}
-		return EffectResult{Result: completed(req.requestID, action, req.paneID, nil)}
+		var data any
+		if started != nil {
+			data = map[string]any{"started": *started}
+		}
+		return EffectResult{Result: completed(req.requestID, action, req.paneID, data)}
 	}))
 	if result.OK {
 		d.activities.recordWithExtract(action, "sent", "Prompt sent", text, req.paneID, req.requestID)
@@ -357,27 +364,32 @@ func (d *Dispatcher) handlePrompt(ctx context.Context, req commandRequest) *Comm
 	return result
 }
 
-func (d *Dispatcher) deliverPrompt(ctx context.Context, token WorkerToken, text string, requiresEnter bool) error {
+func (d *Dispatcher) deliverPrompt(ctx context.Context, token WorkerToken, text string, requiresEnter bool) (*bool, error) {
 	ctx = herdr.WithDispatchCheck(ctx, func() error { return d.paneSessionError(token) })
 	if err := d.paneSessionError(token); err != nil {
-		return err
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return errors.Join(herdr.ErrNotStarted, err)
+		return nil, errors.Join(herdr.ErrNotStarted, err)
 	}
 	if !requiresEnter || !d.herdr.CapabilityStatus().Supports(herdr.FeatureManualTerminalInput) {
-		return d.herdr.Prompt(ctx, token.PaneID, text)
+		if client, ok := d.herdr.(interface {
+			PromptStarted(context.Context, string, string) (*bool, error)
+		}); ok {
+			return client.PromptStarted(ctx, token.PaneID, text)
+		}
+		return nil, d.herdr.Prompt(ctx, token.PaneID, text)
 	}
 	if err := d.herdr.SendText(ctx, token.PaneID, text); err != nil {
-		return err
+		return nil, err
 	}
 	if err := d.paneSessionError(token); err != nil {
-		return partiallyApplied("prompt text was already delivered", err)
+		return nil, partiallyApplied("prompt text was already delivered", err)
 	}
 	if err := d.herdr.SendKeys(ctx, token.PaneID, []string{"Enter"}); err != nil {
-		return partiallyApplied("prompt text was already delivered", err)
+		return nil, partiallyApplied("prompt text was already delivered", err)
 	}
-	return nil
+	return nil, nil
 }
 
 func (d *Dispatcher) handleKeys(ctx context.Context, req commandRequest) *CommandResult {
@@ -498,6 +510,42 @@ func (d *Dispatcher) handleStop(ctx context.Context, req commandRequest) *Comman
 			d.profiles.Forget(req.paneID)
 		}
 		d.activities.record("agent_stop", "sent", "Stopped agent", req.paneID, req.requestID)
+		d.wake()
+	}
+	return result
+}
+
+func (d *Dispatcher) handleInterruptTurn(ctx context.Context, req commandRequest) *CommandResult {
+	const action = "interrupt_turn"
+	client, ok := d.herdr.(interface {
+		InterruptTurn(context.Context, string) (string, error)
+	})
+	if !ok || !d.herdr.CapabilityStatus().Supports(herdr.FeatureInterruptTurn) {
+		return d.fail(req.requestID, action, req.paneID, "This backend does not support stopping turns")
+	}
+	if req.paneID == "" {
+		return d.fail(req.requestID, action, req.paneID, "Agent is required")
+	}
+	result := d.schedule(ctx, req, ScheduleOptions{
+		Command:     d.command(req, action, commandDeadline),
+		AllowAbsent: true,
+		LedgerKey:   "interrupt\x00" + req.paneID + "\x00" + req.requestID,
+		PayloadHash: hashPayload(struct{}{}),
+	}, EffectFunc(func(effectCtx context.Context, token WorkerToken) EffectResult {
+		effectCtx = herdr.WithDispatchCheck(effectCtx, func() error {
+			agent, ok := d.state.Agent(token.PaneID)
+			if !ok || agent.RawStatus != "working" {
+				return errors.New("the agent is not working")
+			}
+			return nil
+		})
+		outcome, err := client.InterruptTurn(effectCtx, token.PaneID)
+		if err != nil {
+			return EffectResult{Result: d.failErr(req.requestID, action, req.paneID, err)}
+		}
+		return EffectResult{Result: completed(req.requestID, action, req.paneID, map[string]any{"outcome": outcome})}
+	}))
+	if result.OK {
 		d.wake()
 	}
 	return result
@@ -641,7 +689,7 @@ func (d *Dispatcher) handleAgentStart(ctx context.Context, req commandRequest) *
 			Runner: EffectFunc(func(promptCtx context.Context, token WorkerToken) EffectResult {
 				token.launchIdentity = &started.Identity
 				promptCtx = herdr.WithDispatchCheck(promptCtx, func() error { return herdr.CheckDispatch(ctx) })
-				if err := d.deliverPrompt(promptCtx, token, request.Prompt, requiresEnter); err != nil {
+				if _, err := d.deliverPrompt(promptCtx, token, request.Prompt, requiresEnter); err != nil {
 					return EffectResult{Result: d.failErr(req.requestID, "submit_prompt", started.PaneID, err)}
 				}
 				if err := d.paneSessionError(token); err != nil {

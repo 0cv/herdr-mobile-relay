@@ -104,7 +104,7 @@ find_missing_tools() {
         [ "$(relay_transport "$ENV_FILE")" = cloudflare ]; then
         required+=(cloudflared)
     fi
-    for command in "${required[@]}"; do
+    for command in ${required[@]+"${required[@]}"}; do
         if [ "$command" = "herdr" ] && [ -x "${HERDR_BIN:-}" ]; then
             continue
         fi

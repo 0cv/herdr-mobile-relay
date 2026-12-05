@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 	"github.com/0cv/herdr-mobile-relay/internal/panesize"
 )
 
@@ -37,14 +38,6 @@ func (m *PaneSizer) Leased(paneID, terminalID string) bool {
 	s := m.panes[paneID]
 	return !m.closed && s != nil && terminalID != "" && s.pane == terminalID &&
 		s.leases.HeldAt(m.now())
-}
-
-func (s *sizedPane) target(now time.Time) (int, int) {
-	cols, rows := s.leases.ActiveAt(now).Narrowest()
-	if rows == 0 {
-		rows = s.baselineRows
-	}
-	return cols, rows
 }
 
 func (m *PaneSizer) drop(id string, gone bool) {
@@ -91,7 +84,7 @@ func (m *PaneSizer) watch(s *sizedPane) {
 }
 
 func (m *PaneSizer) reconcile(ctx context.Context, id string, s *sizedPane, newLease bool) error {
-	cols, rows := s.target(m.now())
+	cols, rows := s.leases.TargetAt(m.now(), s.baselineRows)
 	if cols == 0 {
 		m.drop(id, false)
 		return nil
@@ -139,7 +132,8 @@ func (m *PaneSizer) Acquire(ctx context.Context, clientID, paneID string, column
 	opCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	s := m.panes[paneID]
-	if s == nil {
+	newPane := s == nil
+	if newPane {
 		t, err := m.client.openTerminal(opCtx, paneID)
 		if err != nil {
 			return 0, 0, err
@@ -157,20 +151,28 @@ func (m *PaneSizer) Acquire(ctx context.Context, clientID, paneID string, column
 			return 0, 0, panesize.ErrSizeUnavailable
 		}
 		s = &sizedPane{terminal: t, baselineRows: size.Rows, columns: size.Columns, rows: size.Rows, leases: make(panesize.Leases)}
+	}
+	if err := herdr.CheckDispatch(opCtx); err != nil {
+		if newPane {
+			s.conn.Close()
+		}
+		return 0, 0, err
+	}
+	if newPane {
 		m.panes[paneID] = s
 		go m.watch(s)
 	}
 	now := m.now()
 	prev := s.leases[clientID]
 	s.leases[clientID] = panesize.Lease{Columns: columns, Rows: rows, ExpiresAt: m.now().Add(panesize.LeaseTTL)}
-	cols, height := s.target(m.now())
+	cols, height := s.leases.TargetAt(m.now(), s.baselineRows)
 	if err := m.reconcile(opCtx, paneID, s, !prev.ExpiresAt.After(now)); err != nil {
 		delete(m.gone, paneID)
 		return 0, 0, err
 	}
 	if ctx.Err() != nil {
 		delete(s.leases, clientID)
-		_ = m.reconcile(ctx, paneID, s, false)
+		_ = m.reconcile(context.Background(), paneID, s, false)
 		return 0, 0, panesize.ErrLeaseOwnerGone
 	}
 	return cols, height, nil
@@ -190,11 +192,10 @@ func (m *PaneSizer) Release(ctx context.Context, clientID, paneID string, immedi
 	if s == nil {
 		return nil
 	}
-	if immediate {
-		delete(s.leases, clientID)
-	} else {
-		s.leases.Shorten(clientID, m.now().Add(panesize.ReleaseGrace))
+	if err := herdr.CheckDispatch(ctx); err != nil {
+		return err
 	}
+	s.leases.Release(clientID, immediate, m.now())
 	return m.reconcile(ctx, paneID, s, false)
 }
 
@@ -256,7 +257,7 @@ func (m *PaneSizer) ReadGeometry(clientID, paneID string) (int, int, bool) {
 	if _, ok := s.leases.ActiveAt(m.now())[clientID]; !ok {
 		return 0, 0, false
 	}
-	cols, rows := s.target(m.now())
+	cols, rows := s.leases.TargetAt(m.now(), s.baselineRows)
 	return cols, rows, true
 }
 
