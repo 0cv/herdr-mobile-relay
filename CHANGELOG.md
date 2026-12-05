@@ -29,6 +29,9 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On the Herdr TUI, Resize Session no longer makes a pane wider or taller
+  than its own size, which wrapped every line on tablets, desktop browsers
+  and landscape phones, and on the computer too.
 - Updating a Herdr TUI relay from the phone also restarts installed core and Rex services.
 - `agent-hooks status` warns when a hook points to a different or missing relay binary and tells you how to reinstall it.
 - Stopping or clearing an agent no longer reports "outcome unknown" when the

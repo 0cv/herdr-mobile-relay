@@ -2112,7 +2112,7 @@ class RelayStore {
     }
     const appliedColumns = Number(result.data?.columns);
     if (!Number.isInteger(appliedColumns)
-      || appliedColumns < MIN_PANE_SIZE_COLUMNS
+      || appliedColumns < 1
       || appliedColumns > MAX_PANE_SIZE_COLUMNS) {
       throw new CommandError('Relay did not confirm the applied terminal columns');
     }

@@ -41,7 +41,7 @@ the relay side can fix that; a Herdr-owned resize API is the proper fix (see
 | `release_pane_size` | Idempotent cleanup. Without `immediate` the lease lapses after a 10 s navigation grace; `immediate: true` (sent when the user turns the switch off) skips it. |
 | Authorization | Both are controller-only ordered mutations with exact target validation (`validateExactPaneTarget`); release keeps the stale-target cleanup allowance. Readers are denied. |
 | Disconnect | A departing connection's leases are released immediately. |
-| Pane reads | Client-supplied `terminal_columns`/`terminal_rows` are always stripped. A client that itself holds an active lease on the pane reads it at the leased geometry (viewport-only read); everyone else reads it at Herdr's size. |
+| Pane reads | Client-supplied `terminal_columns`/`terminal_rows` are always stripped. A client that itself holds an active lease on the pane reads it at the size the lease applied (viewport-only read); everyone else reads it at Herdr's size. |
 | Settling | For 3 s after a lease actually changes the size, viewport-only frames carry `resize_settling` so the app does not commit redrawn rows to history. |
 
 Compatibility matrix:
@@ -66,14 +66,18 @@ only in the navigation grace; a lease reply arriving after that is ignored.
 Constants: `LeaseTTL` 120 s (rides out hidden-tab timer clamping),
 `ReleaseGrace` 10 s, sweep every 1 s. Several clients on one pane get the
 narrowest leased width and, if any client leases rows, the shortest leased
-height. A width-only lease never changes the height: `TIOCSWINSZ` writes both
+height. A lease never makes the pane wider or taller than its own size:
+Herdr's grid stays at that size, so longer lines would wrap in it. A lease
+larger than the pane is answered with the pane's own size and writes nothing.
+A width-only lease never changes the height: `TIOCSWINSZ` writes both
 dimensions, so the unchanged one is written back with the value just read
 through the same descriptor, and the pixel fields are always preserved.
 
 At acquisition the current size becomes the baseline (restore point). During
 an active lease, a dimension found changed since the last write was changed
 locally and becomes that dimension's new baseline; the lease size is then
-applied again.
+applied again. The baseline is also the size cap, so it relies on the pane
+not being left at a leased size by an earlier restore that failed.
 
 ## Identity boundary
 

@@ -1281,6 +1281,18 @@ describe('relay command store', () => {
     await expect(lease).rejects.toThrow(/turned off/);
   });
 
+  it('accepts an applied width below the lease minimum when the pane itself is that narrow', async () => {
+    setTerminalResizeSession(true);
+    const { socket, agent, sent } = openPaneSizeRelay(['pane_size_opt_in']);
+    const lease = relayStore.leasePaneSize(agent, 83);
+    const leaseCommand = sent().findLast((message) => message.type === 'lease_pane_size');
+    socket.message({
+      type: 'command_result', action: 'lease_pane_size', request_id: leaseCommand.request_id,
+      ok: true, data: { columns: 30, rows: 20 },
+    });
+    await expect(lease).resolves.toEqual({ columns: 30, rows: 0 });
+  });
+
   it('replaces a stale connecting attempt on revalidation but keeps a young one', () => {
     // The socket never opens: the connection sits in 'connecting', like a
     // dial started before the phone's radio came back after sleep.
