@@ -13,6 +13,9 @@ project follows [Semantic Versioning](https://semver.org/).
 - On Rex, create, rename, reorder and close workspaces and tabs, start, stop and
   clear agents, send passwords, and use Pi's runtime slash commands from the
   phone, as on the Herdr TUI. Git worktrees stay TUI-only.
+- On core, viewing a result in herdr-app clears **New result** on paired phones.
+- On core, controllers can use **More → Stop turn** and see what happened without closing the pane.
+- On core, the phone warns when a sent prompt didn't start the agent working.
 
 - Update installed herdr-core and Rex relay services from the phone after a
   one-time manual upgrade. The update restarts all active installed relay

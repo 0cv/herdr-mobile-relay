@@ -212,6 +212,8 @@ type Pane struct {
 	Cwd            string       `json:"cwd"`
 	Revision       int          `json:"revision"`
 	StateChangeSeq int64        `json:"state_change_seq"`
+	TerminalTurn   *int64       `json:"-"`
+	DesktopSeen    *int64       `json:"-"`
 	Scroll         PaneScroll   `json:"scroll"`
 	ForegroundCwd  string       `json:"foreground_cwd"`
 	Session        AgentSession `json:"agent_session"`

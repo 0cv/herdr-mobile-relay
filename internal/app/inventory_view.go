@@ -282,7 +282,7 @@ func agentUpdateMessage(agent *coordinator.AgentState, messageType string) map[s
 		"type": messageType, "pane_id": target.PaneID, "raw_pane_id": agent.RawPaneID,
 		"server_session_id": target.ServerSessionID, "terminal_id": target.TerminalID,
 		"generation": target.Generation, "agent_session_id": target.AgentSessionID,
-		"status": agent.Status, "pane_revision": agent.StateRevision,
+		"status": agent.Status, "raw_status": agent.RawStatus, "pane_revision": agent.StateRevision,
 		"event_id": agent.BlockedEventID, "attention_kind": agent.AttentionKind,
 		"prompt": agent.Prompt, "command": agent.Command, "options": agent.Options,
 		"approval_fingerprint": agent.ApprovalFingerprint, "interaction": agent.Interaction, "interaction_id": agent.InteractionID,

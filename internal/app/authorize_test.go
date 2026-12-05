@@ -12,6 +12,7 @@ import (
 func TestAuthorizeAuthenticatedIdentity(t *testing.T) {
 	mutation := protocol.ActionMetadata{Operation: "send_input", Class: protocol.ActionMutating}
 	filter := protocol.ActionMetadata{Operation: "send_filter_text", Class: protocol.ActionMutating}
+	interrupt, _ := protocol.ClassifyAction("interrupt_turn")
 	read := protocol.ActionMetadata{Operation: "read_pane", Class: protocol.ActionReadOnly}
 
 	for _, test := range []struct {
@@ -23,6 +24,9 @@ func TestAuthorizeAuthenticatedIdentity(t *testing.T) {
 		wantDenied    bool
 	}{
 		{name: "reader mutation", identity: transport.AuthenticatedIdentity{Role: string(protocol.RoleReader)}, authenticated: true, action: mutation, wantDenied: true},
+		{name: "unauthenticated interrupt denied", action: interrupt, wantDenied: true},
+		{name: "reader interrupt denied", identity: transport.AuthenticatedIdentity{Role: string(protocol.RoleReader)}, authenticated: true, action: interrupt, wantDenied: true},
+		{name: "controller interrupt allowed", identity: transport.AuthenticatedIdentity{Role: string(protocol.RoleController)}, authenticated: true, action: interrupt},
 		{name: "reader read", identity: transport.AuthenticatedIdentity{Role: string(protocol.RoleReader)}, authenticated: true, action: read},
 		{name: "reader filter denied", identity: transport.AuthenticatedIdentity{DeviceID: "device-current", Role: string(protocol.RoleReader)}, authenticated: true, action: filter, wantDenied: true},
 		{name: "controller filter allowed", identity: transport.AuthenticatedIdentity{DeviceID: "device-current", Role: string(protocol.RoleController)}, authenticated: true, action: filter},

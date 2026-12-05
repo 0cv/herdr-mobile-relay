@@ -25,7 +25,7 @@ type terminal struct {
 	Cwd        string            `json:"cwd"`
 	Argv       []string          `json:"argv"`
 	Reported   bool              `json:"reported"`
-	Turn       int64             `json:"turn"`
+	Turn       *int64            `json:"turn"`
 	Status     *terminalStatus   `json:"status"`
 	Foreground *foreground       `json:"foreground"`
 }
@@ -59,7 +59,14 @@ func (c *Client) pane(t terminal) herdr.Pane {
 	p := herdr.Pane{
 		ID: t.Address, TerminalID: fmt.Sprintf("%s:%d:%d", t.Address, *t.PID, t.CreatedMS),
 		WorkspaceID: t.Labels["herdr.space"], TabID: t.Labels["herdr.tab"],
-		Name: t.Name, Status: "unknown", Cwd: t.Cwd, Revision: revision, StateChangeSeq: t.Turn,
+		Name: t.Name, Status: "unknown", Cwd: t.Cwd, Revision: revision,
+	}
+	p.TerminalTurn = t.Turn
+	if t.Turn != nil {
+		p.StateChangeSeq = *t.Turn
+	}
+	if seen, err := strconv.ParseInt(t.Labels["herdr.seen"], 10, 64); err == nil {
+		p.DesktopSeen = new(seen)
 	}
 	if p.WorkspaceID == "" {
 		p.WorkspaceID = "core"

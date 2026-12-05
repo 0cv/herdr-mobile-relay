@@ -3,6 +3,7 @@ package hc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -46,8 +47,41 @@ func (c *Client) ProbePaneVisible(ctx context.Context, paneID string, lines int,
 }
 
 func (c *Client) Prompt(ctx context.Context, paneID, text string) error {
-	_, err := c.terminalCall(ctx, "terminal.send", paneID, map[string]any{"text": text, "force": true})
+	_, err := c.PromptStarted(ctx, paneID, text)
 	return err
+}
+
+func (c *Client) PromptStarted(ctx context.Context, paneID, text string) (*bool, error) {
+	raw, err := c.terminalCall(ctx, "terminal.send", paneID, map[string]any{"text": text, "force": true})
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Started *bool `json:"started"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, errors.Join(herdr.ErrDispatchedUnknown, err)
+	}
+	return result.Started, nil
+}
+
+func (c *Client) InterruptTurn(ctx context.Context, paneID string) (string, error) {
+	raw, err := c.terminalCall(ctx, "terminal.interrupt", paneID, map[string]any{})
+	if err != nil {
+		return "", err
+	}
+	var result struct {
+		Outcome string `json:"outcome"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return "", errors.Join(herdr.ErrDispatchedUnknown, err)
+	}
+	switch result.Outcome {
+	case "stopped", "exited", "still_working":
+		return result.Outcome, nil
+	default:
+		return "unknown", nil
+	}
 }
 
 func uppercaseKey(key string) bool {
@@ -99,6 +133,7 @@ func (c *Client) CapabilityStatus() herdr.ServerStatus {
 		herdr.FeatureTabMove:             {State: herdr.FeatureSupported, Reason: "Shared layout tab ordering available"},
 		herdr.FeaturePaneRead:            {State: herdr.FeatureSupported, Reason: "Screen reads available"},
 		herdr.FeatureManualTerminalInput: {State: herdr.FeatureSupported, Reason: "Single-line text input available"},
+		herdr.FeatureInterruptTurn:       {State: herdr.FeatureSupported, Reason: "Stop the current turn"},
 		herdr.FeatureSecretInput:         {State: herdr.FeatureSupported, Reason: "Hidden prompt input available"},
 	}}
 }

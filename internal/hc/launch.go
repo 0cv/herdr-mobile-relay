@@ -108,7 +108,7 @@ func (c *Client) LaunchTerminal(ctx context.Context, argv []string, cwd, name, w
 	}
 	raw, err := c.call(ctx, "terminal.run", map[string]any{
 		"argv": argv, "cwd": cwd, "name": name,
-		"labels": map[string]string{"herdr.space": workspaceID, "herdr.tab": tabID, "herdr.seen": "0"},
+		"labels": map[string]string{"herdr.space": workspaceID, "herdr.tab": tabID},
 		"keep":   true, "no_parent": true, "wait": false,
 	})
 	if err != nil {
