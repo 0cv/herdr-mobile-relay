@@ -126,28 +126,31 @@ var hookAgents = []hookAgent{
 	{name: "agy", dir: filepath.Join(".gemini", "config"), file: "hooks.json", event: "SessionStart", rootKey: "herdr-mobile-relay"},
 }
 
-func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byte, bool, error) {
+func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byte, []string, error) {
 	root, err := parseObject(data)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
-	command := "'" + strings.ReplaceAll(binary, "'", "'\"'\"'") + "' agent-session " + agent.name
+	suffix := " agent-session " + agent.name
+	command := quoteHookBinary(binary) + suffix
 	if agent.rootKey != "" {
-		found := root.get(agent.rootKey) != nil
+		value := root.get(agent.rootKey)
+		var paths []string
 		if install {
 			root.set(agent.rootKey, raw(object{{agent.event, raw([]hookCommand{{"command", command, 5}})}}))
-		} else if found {
+		} else if value != nil {
+			paths = namedHookPaths(value, agent.event, suffix)
 			root.set(agent.rootKey, nil)
 		} else {
-			return data, false, nil
+			return data, nil, nil
 		}
-		return formatHooks(root, found)
+		return formatHooks(root, paths)
 	}
 	var hooks object
 	if value := root.get("hooks"); value != nil {
 		hooks, err = parseObject(value)
 		if err != nil {
-			return nil, false, fmt.Errorf("hooks: %w", err)
+			return nil, nil, fmt.Errorf("hooks: %w", err)
 		}
 	}
 	if install && agent.version != 0 && root.get("version") == nil {
@@ -156,26 +159,25 @@ func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byt
 	var entries []json.RawMessage
 	if value := hooks.get(agent.event); value != nil {
 		if err := json.Unmarshal(value, &entries); err != nil {
-			return nil, false, err
+			return nil, nil, err
 		}
 	}
-	suffix := " agent-session " + agent.name
-	found := false
+	var paths []string
 	kept := make([]json.RawMessage, 0, len(entries)+1)
 	for _, entry := range entries {
 		obj, err := parseObject(entry)
 		if err != nil {
-			return nil, false, fmt.Errorf("SessionStart entry: %w", err)
+			return nil, nil, fmt.Errorf("SessionStart entry: %w", err)
 		}
 		if agent.flat {
 			var command string
 			if value := obj.get("command"); value != nil {
 				if err := json.Unmarshal(value, &command); err != nil {
-					return nil, false, err
+					return nil, nil, err
 				}
 			}
-			if strings.HasSuffix(strings.TrimSpace(command), suffix) {
-				found = true
+			if path, ok := hookCommandBinary(command, suffix); ok {
+				paths = append(paths, path)
 			} else {
 				kept = append(kept, entry)
 			}
@@ -184,7 +186,7 @@ func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byt
 		var commands []json.RawMessage
 		if value := obj.get("hooks"); value != nil {
 			if err := json.Unmarshal(value, &commands); err != nil {
-				return nil, false, err
+				return nil, nil, err
 			}
 		}
 		remaining := make([]json.RawMessage, 0, len(commands))
@@ -192,10 +194,10 @@ func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byt
 		for _, command := range commands {
 			var hook hookCommand
 			if err := json.Unmarshal(command, &hook); err != nil {
-				return nil, false, err
+				return nil, nil, err
 			}
-			if hook.Type == "command" && strings.HasSuffix(strings.TrimSpace(hook.Command), suffix) {
-				found = true
+			if path, ok := hookCommandBinary(hook.Command, suffix); hook.Type == "command" && ok {
+				paths = append(paths, path)
 				removed = true
 				continue
 			}
@@ -222,8 +224,8 @@ func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byt
 		}
 		kept = append(kept, raw(entry))
 	}
-	if !install && !found {
-		return data, false, nil
+	if !install && len(paths) == 0 {
+		return data, nil, nil
 	}
 	if len(kept) == 0 {
 		hooks.set(agent.event, nil)
@@ -235,15 +237,75 @@ func editHooks(data []byte, agent hookAgent, binary string, install bool) ([]byt
 	} else {
 		root.set("hooks", raw(hooks))
 	}
-	return formatHooks(root, found)
+	return formatHooks(root, paths)
 }
 
-func formatHooks(root object, found bool) ([]byte, bool, error) {
+func formatHooks(root object, paths []string) ([]byte, []string, error) {
 	out, err := indentJSON(root)
-	if err != nil {
-		return nil, false, err
+	return out, paths, err
+}
+
+func quoteHookBinary(path string) string {
+	return "'" + strings.ReplaceAll(path, "'", "'\"'\"'") + "'"
+}
+
+func hookCommandBinary(command, suffix string) (string, bool) {
+	path, ok := strings.CutSuffix(strings.TrimSpace(command), suffix)
+	if len(path) >= 2 && path[0] == '\'' && path[len(path)-1] == '\'' {
+		path = strings.ReplaceAll(path[1:len(path)-1], "'\"'\"'", "'")
 	}
-	return out, found, nil
+	return path, ok
+}
+
+func namedHookPaths(data []byte, event, suffix string) []string {
+	var events map[string]json.RawMessage
+	var commands []hookCommand
+	var paths []string
+	if json.Unmarshal(data, &events) == nil && json.Unmarshal(events[event], &commands) == nil {
+		for _, hook := range commands {
+			if path, ok := hookCommandBinary(hook.Command, suffix); hook.Type == "command" && ok {
+				paths = append(paths, path)
+			}
+		}
+	}
+	if len(paths) == 0 {
+		return []string{""}
+	}
+	return paths
+}
+
+func hookBinaryStatus(path, expected string) string {
+	hint := "; run " + quoteHookBinary(expected) + " agent-hooks install"
+	if _, err := os.Stat(expected); os.IsNotExist(err) {
+		hint = "; reinstall or update the relay release first"
+	}
+	if path == "" {
+		return "installed, but could not read its binary path" + hint
+	}
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return fmt.Sprintf("installed, but calls %s, which no longer exists", path) + hint
+	}
+	if path == expected {
+		return "installed"
+	}
+	return "installed, but calls a different build: " + path + hint
+}
+
+func hookScriptStatus(path, expected string) (string, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "not installed", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var binary string
+	if _, args, ok := bytes.Cut(data, []byte("const child = spawn(")); ok {
+		if err := json.NewDecoder(bytes.NewReader(args)).Decode(&binary); err != nil {
+			binary = ""
+		}
+	}
+	return hookBinaryStatus(binary, expected), nil
 }
 
 func indentJSON(root object) ([]byte, error) {
@@ -286,6 +348,20 @@ func readJSONOrEmpty(path string) (data []byte, mode os.FileMode, absent bool, e
 		return nil, 0, false, err
 	}
 	return data, info.Mode().Perm(), false, nil
+}
+
+func writeHookFile(path string, data []byte, mode os.FileMode) error {
+	target, err := filepath.EvalSymlinks(path)
+	if os.IsNotExist(err) {
+		if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+			target, err = path, nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	_, err = atomicfile.Replace(filepath.Dir(target), target, ".agent-hooks-*", data, mode)
+	return err
 }
 
 func Hooks(operation string, output io.Writer) error {
@@ -348,15 +424,19 @@ func manageHooks(home, binary string, refusedDirs []string, operation string, ou
 		if err != nil {
 			return err
 		}
-		updated, found, err := editHooks(data, agent, binary, operation == "install")
+		updated, paths, err := editHooks(data, agent, binary, operation == "install")
 		if err != nil {
 			return fmt.Errorf("%s: refusing to edit: %w", path, err)
+		}
+		if operation == "status" && len(paths) > 0 {
+			for _, path := range paths {
+				fmt.Fprintf(&feedback, "%s: %s\n", agent.name, hookBinaryStatus(path, binary))
+			}
+			continue
 		}
 		state := "not installed"
 		if absent {
 			state = "config absent"
-		} else if found {
-			state = "installed"
 		}
 		switch operation {
 		case "install":
@@ -387,7 +467,7 @@ func manageHooks(home, binary string, refusedDirs []string, operation string, ou
 		fmt.Fprintln(&feedback, "Restart Claude Code, Codex, Cursor, Omp, OpenCode, Qoder and agy to load session hooks; agy reports new conversations only. Hermes, Grok and Kimi need no hook.")
 	}
 	for _, c := range changes {
-		if _, err := atomicfile.Replace(filepath.Dir(c.path), c.path, ".agent-hooks-*", c.data, c.mode); err != nil {
+		if err := writeHookFile(c.path, c.data, c.mode); err != nil {
 			return fmt.Errorf("%s: %w", c.path, err)
 		}
 	}

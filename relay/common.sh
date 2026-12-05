@@ -44,7 +44,7 @@ systemd_field() {
 }
 
 relay_release_root() {
-    printf '%s\n' "${HERDR_RELEASE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay}"
+    printf '%s\n' "${INSTALL_ROOT:-${HERDR_RELEASE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay}}"
 }
 
 
@@ -94,6 +94,20 @@ relay_binary() {
         return 1
     fi
     printf '%s\n' "$binary"
+}
+
+install_setup_agent_hooks() {
+    case "$HERDR_RELAY_BACKEND" in hc|rex) ;; *) return 0 ;; esac
+
+    local binary
+    binary="$(relay_release_root)/current/herdr-mobile-relay"
+    if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
+        echo 'To enable Conversation for Codex, OpenCode, Omp, Cursor, Qoder and agy, run "herdr-mobile-relay agent-hooks install" from an installed release.'
+        return 0
+    fi
+    if ! "$binary" agent-hooks install; then
+        echo '⚠ Relay setup succeeded, but agent hook installation failed. Retry with herdr-mobile-relay agent-hooks install.' >&2
+    fi
 }
 
 relay_backend_name() {

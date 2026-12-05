@@ -23,10 +23,10 @@ MENU_BIN_DIR="$WORK_DIR/menu-bin"
 MENU_ENV="$WORK_DIR/config/menu.env"
 MENU_ROOT="$WORK_DIR/menu-release"
 mkdir -p "$MENU_BIN_DIR" "$MENU_ROOT/current" "$WORK_DIR/menu-home"
-# The menu offers the core relay when `hc` or a core env exists, so these runs
-# see neither the developer's tools nor their home directory.
 MENU_SYSTEM_PATH="/usr/bin:/bin:/usr/sbin:/sbin"
-menu_isolation=(env HERDR_BIN_PATH= HOME="$WORK_DIR/menu-home" XDG_CONFIG_HOME="$WORK_DIR/menu-home/.config" PATH="$MENU_BIN_DIR:$MENU_SYSTEM_PATH")
+menu_isolation=(env HERDR_BIN_PATH= REX_SERVER= XDG_RUNTIME_DIR= HOME="$WORK_DIR/menu-home" XDG_CONFIG_HOME="$WORK_DIR/menu-home/.config" PATH="$MENU_BIN_DIR:$MENU_SYSTEM_PATH")
+menu_isolation+=(MENU_BIN_DIR="$MENU_BIN_DIR" BASH_ENV="$WORK_DIR/bash-env")
+printf '%s\n' 'curl() { "$MENU_BIN_DIR/curl" "$@"; }' > "$WORK_DIR/bash-env"
 printf '{\n  "version": "9.9.9"\n}\n' > "$MENU_ROOT/current/release-manifest.json"
 printf "HERDR_GATEWAY_URL='wss://gw-a.example.test,wss://gw-b.example.test'\nHERDR_APP_DEPLOY_ORIGIN='https://app.example.test'\n" > "$MENU_ENV"
 printf "HERDR_GATEWAY_DEPLOY_HOST='gw-owned.example.test'\n" \
@@ -66,6 +66,19 @@ expect "$MENU_OUTPUT" "Choose Phone App and Show QR"
 case "$MENU_OUTPUT" in
     *"  1. Cloudflare"*"  2. WebRTC (active)"*"  3. Tailscale"*"  1. Community WebRTC Gateway"*"  2. Deploy or Upgrade Your Own WebRTC Gateway"*) ;;
     *) echo "setup menu did not group WebRTC actions or mark it active" >&2; exit 1 ;;
+esac
+
+MENU_OUTPUT="$(
+    printf '3\n4\nq\n' |
+        "${menu_isolation[@]}" REX_SERVER="unix://$WORK_DIR/rex.sock" \
+        HERDR_RELAY_BIN="$NORMALIZE_BIN" HERDR_RELEASE_ROOT="$MENU_ROOT" HERDR_RELAY_ENV="$MENU_ENV" \
+        "$BASH" "$REPO_DIR/relay/plugin-setup-menu.sh"
+)"
+expect "$MENU_OUTPUT" "  3. Both: Herdr TUI and Rex"
+expect "$MENU_OUTPUT" "Publish HTTPS ports 8443 8445 in relay order"
+case "$MENU_OUTPUT" in
+    *"── Herdr TUI relay ──"*"Config file:  $MENU_ENV"*"── Rex relay ──"*"Config file:  $WORK_DIR/menu-home/.config/herdr-mobile-relay-rex/relay.env"*) ;;
+    *) echo "combined status did not show the TUI and Rex relays in order" >&2; exit 1 ;;
 esac
 
 # The menu process itself is long-lived. After a transport action removes a

@@ -124,3 +124,4 @@ if ! HERDR_REQUIRE_SETUP_QR=1 "$SCRIPT_DIR/setup-link.sh"; then
     echo "Always on Tailscale is set up, but the QR could not be shown: choose Tailscale → Choose Phone App and Show QR" >&2
     exit 1
 fi
+install_setup_agent_hooks

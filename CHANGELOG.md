@@ -14,8 +14,14 @@ project follows [Semantic Versioning](https://semver.org/).
   clear agents, send passwords, and use Pi's runtime slash commands from the
   phone, as on the Herdr TUI. Git worktrees stay TUI-only.
 
+### Changed
+
+- Set up all detected Herdr TUI, core and Rex relays together over stable Cloudflare or Tailscale, with a separate QR for each.
+- Core and Rex setup install the agent hooks for Conversation when the shared release is installed.
+
 ### Fixed
 
+- `agent-hooks status` warns when a hook points to a different or missing relay binary and tells you how to reinstall it.
 - Stopping or clearing an agent no longer reports "outcome unknown" when the
   terminal closes before the stop returns.
 - A prompt given when starting an agent is typed even when the agent's session is
