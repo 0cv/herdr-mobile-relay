@@ -253,6 +253,7 @@ export interface Agent {
   agent?: string;
   name?: string;
   status?: string;
+  raw_status?: string;
   session?: string;
   session_name?: string;
   project?: string;

@@ -183,6 +183,7 @@ func New(cfg *config.Config, version, revision string, logger *slog.Logger) *Ser
 	case "hc":
 		hostname += " (core)"
 		poller.SetHostname(hostname)
+		poller.SetEventStatuses(true)
 		paneSizeM = hc.NewPaneSizer(herdrClient.(*hc.Client))
 	case "rex":
 		hostname += " (rex)"

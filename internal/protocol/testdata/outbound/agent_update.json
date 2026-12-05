@@ -3,6 +3,7 @@
   "pane_id": "pane-1",
   "raw_pane_id": "pane-1",
   "status": "working",
+  "raw_status": "working",
   "agent": "claude",
   "tab_id": "tab-1",
   "tab_label": "main",

@@ -107,6 +107,10 @@ tools. A badge on Settings, or on More when it contains Settings, marks an
 update notice. On other pages, use **Back** for the previous screen or
 **More** for another destination.
 
+On a core relay, controllers can choose **More → Stop turn** while an agent
+is working. This interrupts its current work without closing the pane and
+reports what happened. It is separate from **Manage agent → Stop Agent**.
+
 ## Settings
 
 **Search settings** at the top of the page filters the controls by their

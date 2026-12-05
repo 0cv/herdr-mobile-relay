@@ -32,7 +32,7 @@ type AgentState struct {
 	Name                         string                 `json:"name"`
 	Status                       string                 `json:"status"`
 	ScreenAttention              string                 `json:"screen_attention,omitempty"`
-	RawStatus                    string                 `json:"-"`
+	RawStatus                    string                 `json:"raw_status"`
 	ProbeEnabled                 bool                   `json:"-"`
 	ProbePending                 bool                   `json:"-"`
 	StrictAttention              bool                   `json:"-"`
@@ -68,6 +68,9 @@ type AgentState struct {
 	StateRevision                int64                  `json:"pane_revision,omitempty"`
 	ScrollMaxOffset              int                    `json:"-"`
 	ForegroundCwd                string                 `json:"-"`
+
+	terminalTurn *int64
+	desktopSeen  *int64
 }
 
 type paneRecord struct {
@@ -588,6 +591,10 @@ func (s *State) commitInventoryLocked(agents []*AgentState, baseRev int64, topol
 		}
 		replaced := exists && paneSessionReplaced(existing, incoming)
 		sessionChanged := exists && existing.SessionID != incoming.SessionID
+		if exists && !sessionChanged && cp.TerminalID == existing.TerminalID && existing.desktopSeen != nil &&
+			(cp.desktopSeen == nil || *existing.desktopSeen > *cp.desktopSeen) {
+			cp.desktopSeen = existing.desktopSeen
+		}
 		if sessionChanged && !replaced {
 			rec.sessionDiscovery = nil
 			if existing.SessionID == "" && incoming.SessionID != "" && existing.TerminalID != "" && existing.TerminalID == incoming.TerminalID {
@@ -1143,6 +1150,10 @@ func (s *State) DisplayedStatus(paneID string) string {
 
 func (rec *paneRecord) displayedStatus() string {
 	status := rec.agent.Status
+	if seen, turn := rec.agent.desktopSeen, rec.agent.terminalTurn; seen != nil && turn != nil &&
+		(status == "idle" || doneStatuses[status]) && (*seen >= *turn || !rec.completion.unseenDone) {
+		return "idle"
+	}
 	if doneStatuses[status] && rec.completion.ackDone {
 		status = "idle"
 	}

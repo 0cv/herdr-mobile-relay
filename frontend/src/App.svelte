@@ -3,6 +3,7 @@
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import ActivityDetail from '$components/ActivityDetail.svelte';
+  import { agentDisplayName } from '$components/AgentLogo.svelte';
   import AgentList from '$components/AgentList.svelte';
   import AgentRail from '$components/AgentRail.svelte';
   import GlobalJump from '$components/GlobalJump.svelte';
@@ -34,7 +35,7 @@
   import { initializeSpeech, stopSpeech } from '$lib/speech';
   import { initializePush } from '$lib/push';
   import { createPushOpenRouter } from '$lib/push-open';
-  import { targetRefForAgent, targetRefMatchesAgent } from '$lib/resource-id';
+  import { targetRefForAgent, targetRefMatchesAgent, targetStoreKey } from '$lib/resource-id';
   import {
     closeCurrentView,
     currentView,
@@ -45,7 +46,8 @@
     routeNotificationUrl,
   } from '$lib/router';
   import { initializeDeviceSecurity, securityState } from '$lib/security';
-  import { relayStore } from '$lib/store';
+  import { agentInventoryReady, relayStore } from '$lib/store';
+  import { canStopTurn, stopTurnMessage } from '$lib/turn-feedback';
   import { connectionMarks, relayStatusMark } from '$lib/status-marks';
   import {
     AppReloadHeld,
@@ -109,6 +111,14 @@
       .map((relay) => relay.id));
   });
   const activeConnection = $derived(activeAgent ? $connections.get(activeAgent.relay_id) : null);
+  const activeRelayReady = $derived(agentInventoryReady(activeConnection));
+  const activeTarget = $derived.by(() => {
+    const target = activeAgent && targetRefForAgent(activeAgent);
+    return target && targetStoreKey(target);
+  });
+  const stopTurnAvailable = $derived(activeAgent && activeTarget && activeRelayReady
+    && canStopTurn(activeAgent, activeConnection?.capabilities, relayStore.deviceCredential(activeAgent.relay_id)?.role));
+  const stoppingTurns = $state<Record<string, true>>({});
   const conversationHistoryAvailable = $derived(hasConversationHistory(activeAgent, activeConnection));
   $effect(() => {
     if ($currentView.view !== 'history' || !activeAgent || conversationHistoryComponent
@@ -172,10 +182,9 @@
   const headerMeta = $derived(activeAgent
     ? [historyTools && (historyTools.mode === 'activity' ? 'Full history' : 'Conversation'), terminalSecondaryLabel(activeAgent)].filter(Boolean).join(' · ')
     : '');
-  const activeTarget = $derived(activeAgent && JSON.stringify(targetRefForAgent(activeAgent)));
   const headerIndicator = $derived.by(() => {
     if (activeAgent) {
-      return activeConnection?.status === 'connected' && activeConnection.inventory.state === 'ready'
+      return activeRelayReady
         ? agentStatusMarks[agentStatusGroup(activeAgent)]
         : relayStatusMark(activeConnection);
     }
@@ -385,6 +394,22 @@
     action();
   }
 
+  async function stopTurn() {
+    const agent = activeAgent;
+    const target = activeTarget;
+    if (!agent || !target || !stopTurnAvailable || stoppingTurns[target]) return;
+    stoppingTurns[target] = true;
+    void leaveMore();
+    try {
+      const result = await relayStore.sendToAgent(agent, { type: 'interrupt_turn' });
+      relayStore.showToast(stopTurnMessage(result.data?.outcome, agentDisplayName(agent.agent || '')));
+    } catch (error) {
+      relayStore.showToast((error as Error).message, true);
+    } finally {
+      delete stoppingTurns[target];
+    }
+  }
+
   function openNext(target: FrontendTargetRef) {
     void leaveMore(async () => {
       const agent = checkedBlocked(target);
@@ -429,6 +454,13 @@
     return matches.length === 1 ? matches[0] : null;
   }
 </script>
+
+{#snippet unavailable(label: string, message: string)}
+  <main class="page terminal-loading" aria-label={label}>
+    <p role="alert">{message}</p>
+    <Button onclick={() => replaceView({ view: 'agents' })}>Back to agents</Button>
+  </main>
+{/snippet}
 
 <svelte:document onclick={activateFileLink} onkeydown={activateFileLink} />
 
@@ -569,15 +601,9 @@
       {/if}
     {/key}
   {:else if $currentView.view === 'history'}
-    <main class="page terminal-loading" aria-label="Conversation history unavailable">
-      <p role="alert">This agent is not available.</p>
-      <Button onclick={() => replaceView({ view: 'agents' })}>Back to agents</Button>
-    </main>
-  {:else if $currentView.view === 'terminal' && activeAgent && activeConnection?.status === 'connected' && activeConnection.inventory.state !== 'ready'}
-    <main class="page terminal-loading" aria-label="Agent inventory unavailable">
-      <p role="alert">{activeConnection.inventory.message || `This computer’s ${productName(activeConnection.herdrStatus)} agent inventory is not ready.`}</p>
-      <Button onclick={() => replaceView({ view: 'agents' })}>Back to agents</Button>
-    </main>
+    {@render unavailable('Conversation history unavailable', 'This agent is not available.')}
+  {:else if $currentView.view === 'terminal' && activeAgent && activeConnection?.status === 'connected' && !activeRelayReady}
+    {@render unavailable('Agent inventory unavailable', activeConnection.inventory.message || `This computer’s ${productName(activeConnection.herdrStatus)} agent inventory is not ready.`)}
   {:else if $currentView.view === 'terminal' && activeAgent}
     {#key activeAgent.pane_id}
       <div class="terminal-layout">
@@ -586,19 +612,15 @@
       </div>
     {/key}
   {:else if $currentView.view === 'terminal'}
-    <main class="page terminal-loading" aria-label={terminalUnavailable ? 'Agent unavailable' : 'Opening agent'}>
-      {#if terminalUnavailable}
-        <p role="alert">This agent is not available yet.</p>
-        <Button onclick={() => replaceView({ view: 'agents' })}>Back to agents</Button>
-      {:else}
+    {#if terminalUnavailable}
+      {@render unavailable('Agent unavailable', 'This agent is not available yet.')}
+    {:else}
+      <main class="page terminal-loading" aria-label="Opening agent">
         <p role="status">Opening agent…</p>
-      {/if}
-    </main>
+      </main>
+    {/if}
   {:else if $currentView.view === 'push_unavailable'}
-    <main class="page terminal-loading" aria-label="Notification unavailable">
-      <p role="alert">This notification is stale, ambiguous, or no longer available. No action was taken.</p>
-      <Button onclick={() => replaceView({ view: 'agents' })}>Back to agents</Button>
-    </main>
+    {@render unavailable('Notification unavailable', 'This notification is stale, ambiguous, or no longer available. No action was taken.')}
   {:else if $currentView.view === 'push'}
     <main class="page terminal-loading" aria-label="Opening notification">
       <p role="status">Unlocking and validating the exact notification target…</p>
@@ -630,6 +652,9 @@
     {/if}
     <Button id="more-search-agents" variant="secondary" onclick={() => leaveMore(() => { focusMore(); jumpOpen = true; })}>Search all agents</Button>
     {#if agentPage}
+      {#if stopTurnAvailable}
+        <Button variant="secondary" disabled={activeTarget ? stoppingTurns[activeTarget] : false} onclick={stopTurn}>Stop turn</Button>
+      {/if}
       <Button variant="secondary" disabled={!activeAgent} onclick={() => leaveMore(() => { focusMore(); manageOpen = true; })}>Manage agent</Button>
     {:else}
       {#if $currentView.view !== 'workspaces'}<Button variant="secondary" onclick={() => openPage('workspaces')}>Manage workspaces</Button>{/if}

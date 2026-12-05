@@ -274,6 +274,8 @@ func (p *Poller) agentsFromTopology(panes []herdr.Pane, tabs []herdr.Tab) []*Age
 			Session:         pane.Session.Value,
 			SessionKind:     pane.Session.Kind,
 			ActivitySeq:     pane.StateChangeSeq,
+			terminalTurn:    pane.TerminalTurn,
+			desktopSeen:     pane.DesktopSeen,
 			PaneRevision:    pane.Revision,
 			ScrollMaxOffset: pane.Scroll.MaxOffsetFromBottom,
 			ForegroundCwd:   pane.ForegroundCwd,

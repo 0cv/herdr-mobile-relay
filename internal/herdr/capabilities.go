@@ -35,6 +35,7 @@ const (
 	FeatureAgentLaunch         = "agent_launch"
 	FeatureManualTerminalInput = "manual_terminal_input"
 	FeatureSecretInput         = "secret_input"
+	FeatureInterruptTurn       = "interrupt_turn"
 	FeatureSemanticInput       = "semantic_input"
 	FeaturePiIntegration       = "pi_integration"
 )

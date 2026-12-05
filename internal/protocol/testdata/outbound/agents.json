@@ -13,6 +13,7 @@
       "agent": "claude",
       "name": "fix-bug",
       "status": "working",
+      "raw_status": "working",
       "_focused": true,
       "cwd": "/home/user/project",
       "project": "project",

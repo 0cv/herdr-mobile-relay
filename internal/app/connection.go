@@ -48,6 +48,7 @@ func (s *Server) effectiveCapabilitiesFor(herdrStatus herdr.ServerStatus) []stri
 		herdr.FeatureAgentLaunch,
 		herdr.FeatureManualTerminalInput,
 		herdr.FeatureSecretInput,
+		herdr.FeatureInterruptTurn,
 		herdr.FeatureSemanticInput,
 		herdr.FeaturePiIntegration,
 	} {

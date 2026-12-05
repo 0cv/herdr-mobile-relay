@@ -40,6 +40,20 @@ tab creation and close; creating and closing workspaces, and worktrees; the Pi
 integration switch; phone-driven relay updates and app deploys. Core upgrades
 are manual.
 
+## Turn feedback on core
+
+- The phone hides **New result** when herdr-app has already seen the current
+  turn. The relay reads the shared `herdr.seen` label but never writes it. If
+  the label is missing or invalid, or the turn is missing, nothing changes.
+  You can still acknowledge a result on the phone.
+- While an agent is working, controllers can use **More → Stop turn**.
+  This interrupts whatever the agent is working on when the relay sends the
+  interrupt, without closing the pane. The phone reports if it stopped,
+  exited, kept working, or couldn't be confirmed.
+- After sending a prompt, the phone warns if core reports that the agent
+  didn't start working. If core can't tell, the phone uses its usual sent
+  message. Sending to a busy agent still works as before.
+
 ## Live questions on idle panes
 
 The core relay uses the [same live-dialog checks as the TUI relay](mobile-app.md#live-questions-when-an-agent-looks-idle),

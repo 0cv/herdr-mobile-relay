@@ -8,13 +8,14 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/hc"
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 	"github.com/0cv/herdr-mobile-relay/internal/protocol"
+	"github.com/0cv/herdr-mobile-relay/internal/rex"
 )
 
 func TestCoreBackendCapabilities(t *testing.T) {
 	s := testServer()
 	s.cfg.Backend = "hc"
 	want := s.effectiveCapabilitiesFor(herdr.ServerStatus{})
-	want = append(want, "agent_launch", "tab_rename", "tab_reorder", "pane_realtime_delta", "manual_terminal_input", "secret_input", "workspace_rename", "workspace_reorder", "workspace_reorder_block")
+	want = append(want, "interrupt_turn", "agent_launch", "tab_rename", "tab_reorder", "pane_realtime_delta", "manual_terminal_input", "secret_input", "workspace_rename", "workspace_reorder", "workspace_reorder_block")
 	status := hc.New("/nonexistent/core.sock").CapabilityStatus()
 	if status.Product != "" {
 		t.Fatalf("core product = %q", status.Product)
@@ -27,6 +28,14 @@ func TestCoreBackendCapabilities(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("capabilities = %v, want %v", got, want)
+	}
+}
+
+func TestRexDoesNotAdvertiseStopTurn(t *testing.T) {
+	s := testServer()
+	s.cfg.Backend = "rex"
+	if slices.Contains(s.effectiveCapabilitiesFor(rex.New("/nonexistent/rex.sock").CapabilityStatus()), "interrupt_turn") {
+		t.Fatal("Rex advertised Stop turn")
 	}
 }
 

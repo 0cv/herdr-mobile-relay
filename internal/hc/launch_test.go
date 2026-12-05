@@ -29,7 +29,7 @@ func TestLaunchParameters(t *testing.T) {
 			seen[id] = true
 		}
 		want := map[string]any{"argv": []any{"/bin/sleep", "120", "-p", "default"}, "cwd": "/tmp", "name": "fixture", "labels": labels, "keep": true, "no_parent": true, "wait": false}
-		if req.Method != "terminal.run" || !reflect.DeepEqual(req.Params, want) || labels["herdr.seen"] != "0" || len(labels) != 3 {
+		if req.Method != "terminal.run" || !reflect.DeepEqual(req.Params, want) || len(labels) != 2 {
 			t.Errorf("request: %+v", req)
 		}
 		reply(conn, req.ID, "result", map[string]any{"address": "t1", "pid": 123, "state": "live", "labels": labels})
