@@ -3,7 +3,6 @@ package rex
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,19 +89,7 @@ func TestRealClaudeGaps(t *testing.T) {
 			if err := os.WriteFile(path, []byte(gaps), 0600); err != nil {
 				t.Fatal(err)
 			}
-			out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "dialog", "--", "sh", "-c", `read -r line; cat "$1"; exec cat >/dev/null`, "sh", path).CombinedOutput()
-			if err != nil {
-				t.Fatalf("new: %s: %v", out, err)
-			}
-			var res struct {
-				Windows []struct {
-					Blocks []string `json:"block_ids"`
-				} `json:"initial_windows"`
-			}
-			if err := json.Unmarshal(out, &res); err != nil {
-				t.Fatal(err)
-			}
-			pane := res.Windows[0].Blocks[0]
+			pane := newLayoutSession(t, ctx, bin, addr, "dialog", "sh", "-c", `read -r line; cat "$1"; exec cat >/dev/null`, "sh", path).Windows[0].Blocks[0]
 			c := New(strings.TrimPrefix(addr, "unix://"))
 			m := NewPaneSizer(c)
 			defer m.Shutdown(ctx)
@@ -145,19 +132,7 @@ func TestRealScreenAndInput(t *testing.T) {
 	}
 	want := []byte("\x1b[200~text\x1b[201~+\r\x1b\t\x7f\x1b[A\x1b[B\x1b[D\x1b[C\x1b[5~\x1b[6~\x1b[H\x1b[F\x03\x1b[ZA1\x1b[200~one\ntwo\x1b[201~\r")
 	capture := filepath.Join(dir, "bytes")
-	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "screen", "--", "sh", "-c", `cat "$1"; stty raw -echo; printf '\033[?2004h'; dd bs=1 count="$3" of="$2" 2>/dev/null; printf '\033[2J\033[HSCREEN'; exec cat >/dev/null`, "sh", fixture, capture, strconv.Itoa(len(want))).CombinedOutput()
-	if err != nil {
-		t.Fatalf("new: %s: %v", out, err)
-	}
-	var res struct {
-		Windows []struct {
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
-	}
-	if err := json.Unmarshal(out, &res); err != nil {
-		t.Fatal(err)
-	}
-	pane := res.Windows[0].Blocks[0]
+	pane := newLayoutSession(t, ctx, bin, addr, "screen", "sh", "-c", `cat "$1"; stty raw -echo; printf '\033[?2004h'; dd bs=1 count="$3" of="$2" 2>/dev/null; printf '\033[2J\033[HSCREEN'; exec cat >/dev/null`, "sh", fixture, capture, strconv.Itoa(len(want))).Windows[0].Blocks[0]
 	c := New(socket)
 	for {
 		if _, err := os.Stat(capture); err == nil {

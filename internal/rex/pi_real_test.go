@@ -1,7 +1,6 @@
 package rex
 
 import (
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,19 +43,7 @@ setInterval(() => {}, 60000);
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(pibridge.Directory(instance))
-	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "pi", "--", "env", "REX_SERVER="+addr, bun, script, module, socket).CombinedOutput()
-	if err != nil {
-		t.Fatalf("new: %s: %v", out, err)
-	}
-	var res struct {
-		Windows []struct {
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
-	}
-	if err := json.Unmarshal(out, &res); err != nil {
-		t.Fatal(err)
-	}
-	pane := res.Windows[0].Blocks[0]
+	pane := newLayoutSession(t, ctx, bin, addr, "pi", "env", "REX_SERVER="+addr, bun, script, module, socket).Windows[0].Blocks[0]
 	c := New(socket)
 	for {
 		info, err := c.PaneProcessInfoFresh(ctx, pane)

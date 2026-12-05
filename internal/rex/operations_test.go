@@ -99,7 +99,12 @@ func TestInputOperationsStayTogether(t *testing.T) {
 	c := New(path)
 	ctx := testContext(t)
 	ready, release := make(chan struct{}), make(chan struct{})
+	checks := 0
 	guard := herdr.WithDispatchCheck(ctx, func() error {
+		checks++
+		if checks > 1 {
+			return nil
+		}
 		close(ready)
 		select {
 		case <-release:
@@ -130,6 +135,27 @@ func TestInputOperationsStayTogether(t *testing.T) {
 		if !reflect.DeepEqual(events, want) {
 			t.Errorf("events = %q", events)
 		}
+		events = nil
+	})
+	t.Run("authorization lost after paste", func(t *testing.T) {
+		revoked := errors.New("revoked")
+		guard := herdr.WithDispatchCheck(ctx, func() error {
+			var err error
+			f.update(func() {
+				if len(events) > 0 {
+					err = revoked
+				}
+			})
+			return err
+		})
+		if err := c.Prompt(guard, "block:1", "draft"); !errors.Is(err, herdr.ErrPartiallyApplied) || !errors.Is(err, revoked) {
+			t.Errorf("error = %v, want partial application and revoked", err)
+		}
+		f.update(func() {
+			if want := []string{"block:1:draft"}; !reflect.DeepEqual(events, want) {
+				t.Errorf("events = %q, want %q", events, want)
+			}
+		})
 	})
 }
 

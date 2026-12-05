@@ -41,6 +41,14 @@ func (l Leases) Narrowest() (columns, rows int) {
 	return columns, rows
 }
 
+func (l Leases) TargetAt(now time.Time, baselineRows int) (columns, rows int) {
+	columns, rows = l.ActiveAt(now).Narrowest()
+	if rows == 0 {
+		rows = baselineRows
+	}
+	return columns, rows
+}
+
 func (l Leases) ActiveAt(now time.Time) Leases {
 	active := make(Leases, len(l))
 	for clientID, lease := range l {
@@ -74,6 +82,14 @@ func (l Leases) RemoveExpired(now time.Time) (lastExpiry time.Time, removed bool
 		}
 	}
 	return lastExpiry, removed
+}
+
+func (l Leases) Release(clientID string, immediate bool, now time.Time) {
+	if immediate {
+		delete(l, clientID)
+		return
+	}
+	l.Shorten(clientID, now.Add(ReleaseGrace))
 }
 
 // Shorten ends clientID's lease no later than lapse and returns the lease as

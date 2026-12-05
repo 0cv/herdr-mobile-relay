@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/0cv/herdr-mobile-relay/internal/backend"
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 )
 
@@ -19,6 +20,7 @@ const defaultCallTimeout = 15 * time.Second
 // Client is the relay's backend for a Rex server. Each operation opens its own
 // control connection, so the Client holds no connection state.
 type Client struct {
+	backend.Refusals
 	memoryMu   sync.Mutex
 	working    map[string]int
 	statusMu   sync.Mutex
@@ -31,7 +33,7 @@ type Client struct {
 }
 
 func New(socketPath string) *Client {
-	return &Client{socketPath: socketPath, working: make(map[string]int)}
+	return &Client{Refusals: "Not available on Rex", socketPath: socketPath, working: make(map[string]int)}
 }
 
 type sessionInfo struct {
@@ -42,7 +44,7 @@ type sessionInfo struct {
 // connect opens a control connection that may use every session, and returns
 // the sessions it can see.
 func (c *Client) connect(ctx context.Context, eventScope string) (*Conn, []sessionInfo, int64, error) {
-	conn, err := Dial(ctx, c.socketPath, "herdr-mobile-relay", "")
+	conn, err := Dial(ctx, c.socketPath)
 	if err != nil {
 		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
 			err = errors.Join(herdr.ErrServerNotRunning, err)
@@ -67,22 +69,12 @@ func withDefaultTimeout(ctx context.Context) (context.Context, context.CancelFun
 	return context.WithTimeout(ctx, defaultCallTimeout)
 }
 
-type topology struct {
-	workspaces []herdr.Workspace
-	tabs       []herdr.Tab
-	panes      []herdr.Pane
-}
-
-func (t topology) snapshot() herdr.TopologySnapshot {
-	return herdr.TopologySnapshot{Workspaces: t.workspaces, Tabs: t.tabs, Panes: t.panes}
-}
-
-func (c *Client) read(ctx context.Context) (topology, error) {
+func (c *Client) ReadTopology(ctx context.Context) (herdr.TopologySnapshot, error) {
 	ctx, cancel := withDefaultTimeout(ctx)
 	defer cancel()
 	conn, sessions, _, err := c.connect(ctx, "session")
 	if err != nil {
-		return topology{}, err
+		return herdr.TopologySnapshot{}, err
 	}
 	defer conn.Close()
 	return c.readTopology(ctx, conn, sessions)
@@ -104,8 +96,8 @@ type block struct {
 
 // readTopology maps sessions to workspaces, windows to tabs and every
 // terminal placed in a window to a pane.
-func (c *Client) readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (topology, error) {
-	t := topology{workspaces: []herdr.Workspace{}, tabs: []herdr.Tab{}, panes: []herdr.Pane{}}
+func (c *Client) readTopology(ctx context.Context, conn *Conn, sessions []sessionInfo) (herdr.TopologySnapshot, error) {
+	t := herdr.TopologySnapshot{Workspaces: []herdr.Workspace{}, Tabs: []herdr.Tab{}, Panes: []herdr.Pane{}}
 	live := make(map[string]bool)
 	for _, s := range sessions {
 		var view struct {
@@ -120,7 +112,7 @@ func (c *Client) readTopology(ctx context.Context, conn *Conn, sessions []sessio
 			continue
 		}
 		if err != nil {
-			return topology{}, err
+			return herdr.TopologySnapshot{}, err
 		}
 		var blocks struct {
 			Blocks []block `json:"blocks"`
@@ -130,14 +122,14 @@ func (c *Client) readTopology(ctx context.Context, conn *Conn, sessions []sessio
 			continue
 		}
 		if err != nil {
-			return topology{}, err
+			return herdr.TopologySnapshot{}, err
 		}
 		workspace := herdr.Workspace{
-			ID: s.SessionID, Label: s.Label, Number: len(t.workspaces) + 1,
+			ID: s.SessionID, Label: s.Label, Number: len(t.Workspaces) + 1,
 			TabCount: len(view.Windows), ActiveTabID: view.ActiveWindowID,
 		}
 		for i, w := range view.Windows {
-			t.tabs = append(t.tabs, herdr.Tab{ID: w.WindowID, WorkspaceID: s.SessionID, Label: windowLabel(w.WindowID, w.Label), Number: i + 1})
+			t.Tabs = append(t.Tabs, herdr.Tab{ID: w.WindowID, WorkspaceID: s.SessionID, Label: windowLabel(w.WindowID, w.Label), Number: i + 1})
 		}
 		for _, b := range blocks.Blocks {
 			live[b.BlockID] = true
@@ -150,12 +142,12 @@ func (c *Client) readTopology(ctx context.Context, conn *Conn, sessions []sessio
 				continue
 			}
 			if err != nil {
-				return topology{}, err
+				return herdr.TopologySnapshot{}, err
 			}
 			workspace.PaneCount++
-			t.panes = append(t.panes, pane)
+			t.Panes = append(t.Panes, pane)
 		}
-		t.workspaces = append(t.workspaces, workspace)
+		t.Workspaces = append(t.Workspaces, workspace)
 	}
 	c.pruneWorking(live)
 	cleanSessionRecords(live)
@@ -221,7 +213,7 @@ func (c *Client) rememberWorking(p *herdr.Pane, f *Process, records []StatusReco
 // terminalPane describes one Rex terminal as a relay pane. A block stays the
 // same terminal for its whole life, so its ID is also the terminal ID.
 func terminalPane(sessionID string, b block, foreground *Process, records []StatusRecord) herdr.Pane {
-	kind, _ := AgentKind(foreground, records)
+	kind := AgentKind(foreground, records)
 	status, _ := Status(records)
 	p := herdr.Pane{
 		ID: b.BlockID, TerminalID: b.BlockID, WorkspaceID: sessionID, TabID: b.WindowID,
@@ -250,40 +242,34 @@ func windowLabel(windowID, label string) string {
 }
 
 func (c *Client) PaneList(ctx context.Context) ([]herdr.Pane, error) {
-	t, err := c.read(ctx)
-	return t.panes, err
+	t, err := c.ReadTopology(ctx)
+	return t.Panes, err
 }
 
 func (c *Client) GetInventory(ctx context.Context) (*herdr.Inventory, error) {
-	t, err := c.read(ctx)
+	t, err := c.ReadTopology(ctx)
 	if err != nil {
 		return nil, err
 	}
-	inventory := &herdr.Inventory{Panes: []herdr.Pane{}}
-	for _, p := range t.panes {
-		if p.Agent != "" {
-			inventory.Panes = append(inventory.Panes, p)
-		}
-	}
-	return inventory, nil
+	return &herdr.Inventory{Panes: herdr.AgentPanes(t.Panes)}, nil
 }
 
 func (c *Client) WorkspaceList(ctx context.Context) ([]herdr.Workspace, error) {
-	t, err := c.read(ctx)
-	return t.workspaces, err
+	t, err := c.ReadTopology(ctx)
+	return t.Workspaces, err
 }
 
 func (c *Client) TabList(ctx context.Context) ([]herdr.Tab, error) {
-	t, err := c.read(ctx)
-	return t.tabs, err
+	t, err := c.ReadTopology(ctx)
+	return t.Tabs, err
 }
 
 func (c *Client) PaneGet(ctx context.Context, paneID string) (*herdr.Pane, error) {
-	t, err := c.read(ctx)
+	t, err := c.ReadTopology(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range t.panes {
+	for _, p := range t.Panes {
 		if p.ID == paneID {
 			return &p, nil
 		}

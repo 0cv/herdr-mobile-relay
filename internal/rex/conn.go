@@ -82,7 +82,7 @@ func Socket() (string, error) {
 }
 
 // Dial opens a control connection and completes the hello. It never starts a server.
-func Dial(ctx context.Context, socketPath, name, version string) (*Conn, error) {
+func Dial(ctx context.Context, socketPath string) (*Conn, error) {
 	httpClient := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
@@ -96,7 +96,7 @@ func Dial(ctx context.Context, socketPath, name, version string) (*Conn, error) 
 	if err != nil {
 		return nil, err
 	}
-	welcome, err := handshake(ctx, ws, name, version)
+	welcome, err := handshake(ctx, ws)
 	if err != nil {
 		ws.CloseNow()
 		return nil, err
@@ -120,7 +120,7 @@ type welcomeMessage struct {
 	} `json:"limits"`
 }
 
-func handshake(ctx context.Context, ws *websocket.Conn, name, version string) (welcomeMessage, error) {
+func handshake(ctx context.Context, ws *websocket.Conn) (welcomeMessage, error) {
 	if got := ws.Subprotocol(); got != subprotocol {
 		return welcomeMessage{}, fmt.Errorf("rex server chose subprotocol %q, want %q", got, subprotocol)
 	}
@@ -128,7 +128,7 @@ func handshake(ctx context.Context, ws *websocket.Conn, name, version string) (w
 		"type":             "hello",
 		"api_revision":     apiRevision,
 		"api_min_revision": apiRevision,
-		"client":           map[string]string{"kind": "other", "name": name, "version": version},
+		"client":           map[string]string{"kind": "other", "name": "herdr-mobile-relay", "version": ""},
 	})
 	if err != nil {
 		return welcomeMessage{}, err

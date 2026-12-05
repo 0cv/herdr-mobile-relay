@@ -81,7 +81,7 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Claude Code 2.1.335 | Idle, working (with the current step), done and blocked. Permission prompts and an open dialog both reported blocked. |
 | Codex 0.173.0 | Idle, working, done and blocked. The permission prompt reported blocked without a message, and only with `approvals_reviewer="user"`, not automatic review. |
 | Pi 1.8.0 | Idle, working and done. Stock Pi has no approval prompt; blocked was not observed. |
-| OpenCode 2.4.2 | Idle and working. It ends a turn with idle and never reports done. No permission prompt was observed in the probe. |
+| OpenCode 2.4.2 | Idle and working. It ends a turn with idle and never reports done. |
 | Qoder 1.1.99 | Idle, working, blocked (folder trust) and error (shown as done). |
 | agy 1.5.18 | Idle, working, done and blocked, including folder trust and file permissions. |
 | Omp 19.2.1 | Idle, working and done. Rex drops Omp's working report at the start of each turn; the relay keeps it working until Omp reports again. |

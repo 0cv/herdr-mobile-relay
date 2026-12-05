@@ -1,6 +1,8 @@
 package rex
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -52,6 +54,32 @@ func TestLayoutCalls(t *testing.T) {
 	check(c.TabMove(ctx, "x", 3), false, "session.move_window b x")
 	check(c.TabMove(ctx, "z", 2), false)
 	check(c.WorkspaceMoveBlock(ctx, []string{"c", "a"}, "b"), false, "session.move a b", "session.move c b")
-	check(c.WorkspaceMoveBlock(ctx, []string{"b", "c", "a"}, "d"), true, "session.move a d", "session.move b d", "session.move c d")
+	t.Run("partial move", func(t *testing.T) {
+		err := c.WorkspaceMoveBlock(ctx, []string{"b", "c", "a"}, "d")
+		check(err, true, "session.move a d", "session.move b d", "session.move c d")
+		if !errors.Is(err, herdr.ErrPartiallyApplied) || herdr.RefusalCode(err) != "invalid_params" {
+			t.Fatalf("error = %v, want partial application and invalid_params", err)
+		}
+	})
 	check(c.WorkspaceMoveBlock(ctx, []string{"a", "missing"}, "b"), true)
+	t.Run("authorization", func(t *testing.T) {
+		revoked := errors.New("revoked")
+		denied := herdr.WithDispatchCheck(ctx, func() error { return revoked })
+		for _, write := range []func(context.Context) error{
+			func(ctx context.Context) error { return c.WorkspaceRename(ctx, "a", "new") },
+			func(ctx context.Context) error { return c.TabRename(ctx, "z", "new") },
+			func(ctx context.Context) error { return c.WorkspaceMove(ctx, "c", 0) },
+			func(ctx context.Context) error { return c.TabMove(ctx, "y", 0) },
+			func(ctx context.Context) error { return c.WorkspaceMoveBlock(ctx, []string{"a", "c"}, "b") },
+		} {
+			if err := write(denied); !errors.Is(err, herdr.ErrNotStarted) || !errors.Is(err, revoked) {
+				t.Errorf("error = %v, want not started and revoked", err)
+			}
+		}
+		f.update(func() {
+			if len(calls) != 0 {
+				t.Errorf("writes after revocation: %v", calls)
+			}
+		})
+	})
 }

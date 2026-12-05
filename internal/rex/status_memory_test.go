@@ -39,14 +39,14 @@ func TestWorkingMemory(t *testing.T) {
 
 func TestHermesPaths(t *testing.T) {
 	for _, f := range []Process{{Path: "/Users/x/.hermes/tools/bin/python3.14"}, {InvokedPath: "/Users/x/.hermes/tools/bin/python3"}} {
-		if k, s := AgentKind(&f, nil); k != "hermes" || s != "path" {
-			t.Fatalf("%+v: %s %s", f, k, s)
+		if k := AgentKind(&f, nil); k != "hermes" {
+			t.Fatalf("%+v: %s", f, k)
 		}
-		if k, _ := AgentKind(&f, []StatusRecord{{App: "omp"}}); k != "omp" {
+		if k := AgentKind(&f, []StatusRecord{{App: "omp"}}); k != "omp" {
 			t.Fatal(k)
 		}
 	}
-	if k, _ := AgentKind(&Process{Path: "/usr/bin/my-hermes"}, nil); k != "" {
+	if k := AgentKind(&Process{Path: "/usr/bin/my-hermes"}, nil); k != "" {
 		t.Fatal(k)
 	}
 }

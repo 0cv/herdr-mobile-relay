@@ -35,13 +35,13 @@ var semanticBaseKeys = map[string]string{
 }
 
 const (
-	shiftModifier = 1 << iota
-	altModifier
-	ctrlModifier
+	ShiftModifier = 1 << iota
+	AltModifier
+	CtrlModifier
 )
 
-func parseTerminalChord(key string) (string, int, bool) {
-	parts := strings.Split(strings.ToLower(key), "+")
+func ParseTerminalChord(key string) (string, int, bool) {
+	parts := strings.Split(key, "+")
 	base := parts[len(parts)-1]
 	if base == "" {
 		return "", 0, false
@@ -49,13 +49,13 @@ func parseTerminalChord(key string) (string, int, bool) {
 	var modifiers int
 	for _, part := range parts[:len(parts)-1] {
 		var bit int
-		switch part {
+		switch strings.ToLower(part) {
 		case "shift":
-			bit = shiftModifier
+			bit = ShiftModifier
 		case "alt":
-			bit = altModifier
+			bit = AltModifier
 		case "ctrl":
-			bit = ctrlModifier
+			bit = CtrlModifier
 		default:
 			return "", 0, false
 		}
@@ -90,10 +90,11 @@ func normalizePaneInput(input PaneInput) (PaneInput, error) {
 }
 
 func normalizeSemanticInputKey(value string) (string, error) {
-	lower, modifiers, ok := parseTerminalChord(value)
+	key, modifiers, ok := ParseTerminalChord(value)
 	if !ok {
 		return "", ErrUnsupportedInputKey
 	}
+	lower := strings.ToLower(key)
 	base, ok := semanticBaseKeys[lower]
 	if !ok {
 		if len(lower) < 2 || lower[0] != 'f' {
@@ -106,13 +107,13 @@ func normalizeSemanticInputKey(value string) (string, error) {
 		base = fmt.Sprintf("F%d", number)
 	}
 	var prefix string
-	if modifiers&ctrlModifier != 0 {
+	if modifiers&CtrlModifier != 0 {
 		prefix += "ctrl+"
 	}
-	if modifiers&altModifier != 0 {
+	if modifiers&AltModifier != 0 {
 		prefix += "alt+"
 	}
-	if modifiers&shiftModifier != 0 {
+	if modifiers&ShiftModifier != 0 {
 		prefix += "shift+"
 	}
 	return prefix + base, nil

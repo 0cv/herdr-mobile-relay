@@ -124,7 +124,7 @@ func dial(t *testing.T, path string) *Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, err := Dial(ctx, path, "test", "0")
+	c, err := Dial(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,14 +254,14 @@ func TestDialRejectsUnexpectedWelcome(t *testing.T) {
 		s.send(map[string]any{"type": "response", "id": "1"})
 		s.untilClosed()
 	})
-	if c, err := Dial(testContext(t), path, "test", "0"); err == nil {
+	if c, err := Dial(testContext(t), path); err == nil {
 		c.Close()
 		t.Fatal("Dial accepted a response as the welcome")
 	}
 }
 
 func TestDialFailsWithoutServer(t *testing.T) {
-	if _, err := Dial(testContext(t), filepath.Join(t.TempDir(), "missing.sock"), "test", "0"); err == nil {
+	if _, err := Dial(testContext(t), filepath.Join(t.TempDir(), "missing.sock")); err == nil {
 		t.Fatal("Dial succeeded without a server")
 	}
 }

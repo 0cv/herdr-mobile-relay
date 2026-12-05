@@ -92,7 +92,7 @@ func (s *Server) handleMessage(ctx context.Context, client *transport.ClientConn
 	case "check_update", "install_update", "deploy_app_update":
 		s.handleUpdate(ctx, client, inbound)
 	case "lease_pane_size", "release_pane_size":
-		s.handlePaneSizeCommand(client, inbound)
+		s.handlePaneSizeCommand(commandCtx, client, inbound)
 	case "read_pane":
 		s.handleReadPane(ctx, client, inbound)
 	case "watch_pane":

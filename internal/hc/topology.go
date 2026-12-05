@@ -116,13 +116,7 @@ func (c *Client) GetInventory(ctx context.Context) (*herdr.Inventory, error) {
 	if err != nil {
 		return nil, err
 	}
-	inventory := &herdr.Inventory{Panes: make([]herdr.Pane, 0, len(panes))}
-	for _, p := range panes {
-		if p.Agent != "" {
-			inventory.Panes = append(inventory.Panes, p)
-		}
-	}
-	return inventory, nil
+	return &herdr.Inventory{Panes: herdr.AgentPanes(panes)}, nil
 }
 
 func (c *Client) getTerminal(ctx context.Context, paneID string) (*terminal, error) {

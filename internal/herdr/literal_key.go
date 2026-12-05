@@ -16,19 +16,26 @@ func ValidateFilterText(text string) error {
 		return fmt.Errorf("filter text must contain 1–32 supported characters and must not end with a space")
 	}
 	for _, character := range text {
-		if _, err := literalKeyName(string(character)); err != nil {
+		if err := ValidateLiteralKey(string(character)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func ValidateLiteralKey(character string) error {
+	if len(character) != 1 || !strings.Contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_/+:()[] ", character) {
+		return ErrUnsupportedLiteralKey
+	}
+	return nil
+}
+
 func literalKeyName(character string) (string, error) {
+	if err := ValidateLiteralKey(character); err != nil {
+		return "", err
+	}
 	if character == " " {
 		return "Space", nil
-	}
-	if len(character) != 1 || !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_/+:()[]", rune(character[0])) {
-		return "", ErrUnsupportedLiteralKey
 	}
 	return character, nil
 }

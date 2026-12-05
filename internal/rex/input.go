@@ -74,28 +74,21 @@ var namedKeys = map[string]string{
 
 func encodeKey(name string) (keyEvent, error) {
 	k := keyEvent{Action: "press"}
-	mods := map[string]bool{}
-	base := name
-	for len(base) > 1 && strings.Contains(base, "+") {
-		m, rest, _ := strings.Cut(base, "+")
-		m = strings.ToLower(m)
-		if mods[m] || (m != "ctrl" && m != "alt" && m != "shift") {
-			return k, herdr.ErrUnsupportedInputKey
-		}
-		mods[m] = true
-		base = rest
+	base, mods, ok := herdr.ParseTerminalChord(name)
+	if !ok {
+		return k, herdr.ErrUnsupportedInputKey
 	}
 	lower := strings.ToLower(base)
 	switch {
 	case len(base) == 1 && lower >= "a" && lower <= "z":
 		k.Key = "key_" + lower
 		k.Code = rune(lower[0])
-		if base != lower && len(mods) == 0 {
-			mods["shift"] = true
+		if base != lower && mods == 0 {
+			mods = herdr.ShiftModifier
 		}
-		if !mods["ctrl"] {
+		if mods&herdr.CtrlModifier == 0 {
 			k.Text = lower
-			if mods["shift"] {
+			if mods&herdr.ShiftModifier != 0 {
 				k.Text = strings.ToUpper(lower)
 				k.Consumed = "shift"
 			}
@@ -120,9 +113,12 @@ func encodeKey(name string) (keyEvent, error) {
 		return k, herdr.ErrUnsupportedInputKey
 	}
 	var ms []string
-	for _, m := range []string{"shift", "ctrl", "alt"} {
-		if mods[m] {
-			ms = append(ms, m)
+	for _, m := range []struct {
+		bit  int
+		name string
+	}{{herdr.ShiftModifier, "shift"}, {herdr.CtrlModifier, "ctrl"}, {herdr.AltModifier, "alt"}} {
+		if mods&m.bit != 0 {
+			ms = append(ms, m.name)
 		}
 	}
 	k.Mods = strings.Join(ms, "+")
@@ -154,32 +150,40 @@ func (c *Client) send(ctx context.Context, pane, text string, paste bool, keys [
 		_, err := t.conn.Call(ctx, "block.event", map[string]any{"session_id": t.session, "block_id": pane, "event": map[string]any{"type": kind, "payload": payload}}, nil)
 		return err
 	}
-	if err := herdr.CheckDispatch(ctx); err != nil {
-		return err
-	}
 	sent := false
-	failed := func(err error) error {
-		if sent {
-			return errors.Join(herdr.ErrDispatchedUnknown, herdr.ErrPartiallyApplied, err)
-		}
-		return errors.Join(herdr.ErrDispatchedUnknown, err)
-	}
-	if text != "" {
-		if paste {
-			err = event("paste", map[string]string{"text": text})
-		} else {
-			err = t.call(ctx, "write", map[string]string{"data": text}, nil)
+	dispatch := func(write func() error) error {
+		err := herdr.CheckDispatch(ctx)
+		if err == nil {
+			err = ctx.Err()
 		}
 		if err != nil {
-			return failed(err)
+			err = errors.Join(herdr.ErrNotStarted, err)
+		} else if err = write(); err != nil {
+			err = errors.Join(herdr.ErrDispatchedUnknown, err)
+		}
+		if err != nil {
+			if sent {
+				return errors.Join(herdr.ErrPartiallyApplied, err)
+			}
+			return err
 		}
 		sent = true
+		return nil
+	}
+	if text != "" {
+		if err := dispatch(func() error {
+			if paste {
+				return event("paste", map[string]string{"text": text})
+			}
+			return t.call(ctx, "write", map[string]string{"data": text}, nil)
+		}); err != nil {
+			return err
+		}
 	}
 	for _, k := range ks {
-		if err := event("key", k); err != nil {
-			return failed(err)
+		if err := dispatch(func() error { return event("key", k) }); err != nil {
+			return err
 		}
-		sent = true
 	}
 	return nil
 }
@@ -193,8 +197,8 @@ func (c *Client) SendText(ctx context.Context, pane, text string) error {
 }
 
 func (c *Client) SendLiteralKey(ctx context.Context, pane, key string) error {
-	if len(key) != 1 || !strings.Contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_/+:()[] ", key) {
-		return herdr.ErrUnsupportedLiteralKey
+	if err := herdr.ValidateLiteralKey(key); err != nil {
+		return err
 	}
 	return c.send(ctx, pane, key, false, nil)
 }
