@@ -31,6 +31,7 @@ var ErrConcurrent = errors.New("another update is already running")
 
 type Job struct {
 	ReleaseRoot       string `json:"release_root"`
+	NativeBackend     string `json:"native_backend,omitempty"`
 	HerdrBin          string `json:"herdr_bin"`
 	TargetVersion     string `json:"target_version"`
 	TargetRevision    string `json:"target_revision"`
@@ -144,12 +145,14 @@ func (w Worker) Run(ctx context.Context, jobPath string) error {
 	if err := writeState(job.StatePath, state); err != nil {
 		return fmt.Errorf("write installing state: %w", err)
 	}
-	install := w.Install
-	if install == nil {
-		install = installPlugin
-	}
-	if err := install(ctx, job); err != nil {
-		return fail(job.StatePath, state, err)
+	if job.NativeBackend == "" {
+		install := w.Install
+		if install == nil {
+			install = installPlugin
+		}
+		if err := install(ctx, job); err != nil {
+			return fail(job.StatePath, state, err)
+		}
 	}
 
 	state.State = "restarting"
@@ -160,9 +163,13 @@ func (w Worker) Run(ctx context.Context, jobPath string) error {
 	if verify == nil {
 		verify = verifyHealth
 	}
-	expected := staged.Manifest
-	if err := verify(ctx, job.HealthURL, expected); err != nil {
-		return fail(job.StatePath, state, fmt.Errorf("verify Herdr plugin update: %w", err))
+	if job.NativeBackend != "" {
+		err = installNative(ctx, job, staged, verify)
+	} else {
+		err = restartAndVerify(ctx, filepath.Join(job.ReleaseRoot, "current"), job, staged.Manifest, verify, "--except", "herdr")
+	}
+	if err != nil {
+		return fail(job.StatePath, state, err)
 	}
 
 	state.State = "succeeded"
@@ -220,12 +227,18 @@ func validateJob(job Job) error {
 	if job.ReleaseRoot == "" || !filepath.IsAbs(job.ReleaseRoot) {
 		return errors.New("release_root must be absolute")
 	}
-	if job.HerdrBin == "" || !filepath.IsAbs(job.HerdrBin) {
-		return errors.New("herdr_bin must be absolute")
-	}
-	info, err := os.Stat(job.HerdrBin)
-	if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
-		return errors.New("herdr_bin must be an executable file")
+	switch job.NativeBackend {
+	case "hc", "rex":
+	case "":
+		if !filepath.IsAbs(job.HerdrBin) {
+			return errors.New("herdr_bin must be absolute")
+		}
+		info, err := os.Stat(job.HerdrBin)
+		if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+			return errors.New("herdr_bin must be an executable file")
+		}
+	default:
+		return errors.New("native_backend must be hc or rex")
 	}
 	if !semverPattern.MatchString(job.TargetVersion) {
 		return errors.New("target_version must be semantic versioned")
@@ -237,6 +250,9 @@ func validateJob(job Job) error {
 		return errors.New("state_path must be absolute")
 	}
 	if job.DeployAppFirst {
+		if job.NativeBackend != "" {
+			return errors.New("app deployment is only available on the Herdr TUI relay")
+		}
 		origin, originErr := setuphelper.NormalizeOrigin(job.ExpectedAppOrigin, false)
 		if originErr != nil || origin != job.ExpectedAppOrigin {
 			return errors.New("expected_app_origin must be a canonical HTTPS origin")
@@ -329,6 +345,18 @@ func Activate(releaseRoot, releaseDir string) error {
 	return os.Rename(temp, filepath.Join(releaseRoot, "current"))
 }
 
+func restartAndVerify(
+	ctx context.Context, releaseDir string, job Job, manifest relayrelease.Manifest,
+	verify func(context.Context, string, relayrelease.Manifest) error, args ...string,
+) error {
+	restartServices(ctx, releaseDir, args...)
+	return verify(context.WithoutCancel(ctx), job.HealthURL, manifest)
+}
+
+func matchesReleaseIdentity(manifest relayrelease.Manifest, version, revision string) bool {
+	return version == manifest.Version && strings.EqualFold(revision, manifest.Revision)
+}
+
 func verifyHealth(ctx context.Context, healthURL string, manifest relayrelease.Manifest) error {
 	client := &http.Client{Timeout: 2 * time.Second}
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -352,8 +380,7 @@ func verifyHealth(ctx context.Context, healthURL string, manifest relayrelease.M
 			response.Body.Close()
 			if decodeErr == nil && response.StatusCode == http.StatusOK &&
 				health.Status == "ok" &&
-				health.ReleaseVersion == manifest.Version &&
-				strings.EqualFold(health.Revision, manifest.Revision) &&
+				matchesReleaseIdentity(manifest, health.ReleaseVersion, health.Revision) &&
 				(manifest.WebHash == "" || strings.EqualFold(health.BundleHash, manifest.WebHash)) {
 				return nil
 			}

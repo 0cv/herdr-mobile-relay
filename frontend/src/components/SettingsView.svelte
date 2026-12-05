@@ -101,6 +101,7 @@
     MANAGED_UPDATE_COMMAND,
     ownerUpdateReady,
     relayNeedsManualBootstrap,
+    relayServesCurrentOrigin,
     relayUpdateMeta,
     relayUpdateRunning,
     queueUpdateProgressForReload,
@@ -214,6 +215,7 @@
     && connection.capabilities.includes('speech_voice_management')));
   const manualRow = $derived(relayRows.find(({ relay }) => relay.id === manualRelayId));
   const removalRow = $derived(relayRows.find(({ relay }) => relay.id === removalRelayId));
+  const appHostingRelayId = $derived($relays.find((relay) => relayServesCurrentOrigin(relay.url))?.id);
   const appDeploymentOwner = $derived(relayRows.find(({ relay, connection }) => (
     !isReadOnlyRelay(relay.id)
     && connection?.status === 'connected'
@@ -228,6 +230,7 @@
     appDeploymentOwner,
     relayRows,
     readOnlyRelayIds,
+    appHostingRelayId,
   ));
   const relayUpdateCount = $derived(relayRows.filter(
     ({ connection }) => connection?.update.state === 'available',
@@ -851,7 +854,7 @@
           <p class="warning" role="status">
             Version {appUpdateForLayout.upstreamVersion} is released, but this app origin still serves {appUpdateForLayout.deployedVersion}.
           </p>
-          {#if appDeploymentOwner}
+          {#if appDeploymentOwner && !appHostingRelayId}
             {#if appDeploymentOwner.connection && relayUpdateRunning(appDeploymentOwner.connection.update.state)}
               <p class="hint" role="status">Publishing v{appUpdateForLayout.upstreamVersion} and waiting for this app origin to update. This can take up to two minutes; the relay remains online.</p>
             {:else if ['scheduled', 'deploying'].includes(appDeploymentOwner.connection?.appDeploy.state || '')}
@@ -869,7 +872,7 @@
             {:else}
               <p class="hint">{appDeploymentOwner.relay.label} is authorized to deploy this app origin.</p>
             {/if}
-          {:else}
+          {:else if !appHostingRelayId}
             <p class="hint">This is a separately hosted app. Configure one relay as its deployment owner:</p>
             <pre class="update-command"><code>{APP_DEPLOY_SETUP_COMMAND}</code></pre>
           {/if}
@@ -908,7 +911,7 @@
         </Button>
       {/if}
     </div>
-    <p class="hint">Relay-hosted apps update with their relay. A separately hosted Pages app can be deployed only by its configured owner relay.</p>
+    <p class="hint">Relay-hosted apps update with their relay.</p>
   </Card>
 </main>
 

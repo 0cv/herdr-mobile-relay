@@ -11,7 +11,7 @@ import (
 
 func (s *Server) effectiveCapabilitiesFor(herdrStatus herdr.ServerStatus) []string {
 	capabilities := append([]string(nil), protocol.Capabilities...)
-	if !s.cfg.TUI() {
+	if eligible, _ := s.updateM.CanUpdate(); !eligible {
 		capabilities = slices.DeleteFunc(capabilities, func(capability string) bool { return capability == "self_update" })
 	}
 	capabilities = append(capabilities, "pi_prompt_unconfirmed")

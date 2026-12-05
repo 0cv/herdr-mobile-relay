@@ -30,7 +30,7 @@ func hcTestServer(t *testing.T) *Server {
 		Backend: "hc", Host: "127.0.0.1", SocketPath: filepath.Join(root, "core.sock"),
 		ConfigHome: filepath.Join(root, "config"), CacheDir: filepath.Join(root, "cache"),
 		RuntimeDir: filepath.Join(root, "runtime"), ReleaseRoot: filepath.Join(root, "release"),
-	}, "test", "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}, "1.2.3", strings.Repeat("a", 40), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() {
 		s.herdrC.Close()
 		if s.conversationB != nil {
@@ -41,6 +41,7 @@ func hcTestServer(t *testing.T) *Server {
 }
 
 func TestHCInstanceDefaults(t *testing.T) {
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
 	s := hcTestServer(t)
 	if _, ok := s.herdrC.(*hc.Client); !ok {
 		t.Fatalf("backend: %T", s.herdrC)
@@ -62,8 +63,10 @@ func TestHCInstanceDefaults(t *testing.T) {
 			t.Fatal(cap)
 		}
 	}
-	if !slices.Contains(protocol.Capabilities, "self_update") {
-		t.Fatal("modified shared capabilities")
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "1")
+	capabilities := s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus())
+	if !slices.Contains(capabilities, "self_update") || slices.Contains(capabilities, "app_deploy") {
+		t.Fatalf("installed core capabilities: %v", capabilities)
 	}
 }
 
@@ -94,9 +97,9 @@ func TestHCStartupLeavesPiIntegrationUntouched(t *testing.T) {
 	}
 }
 
-func TestHCRefusesOwnerCommandsWithoutInvokingManagers(t *testing.T) {
+func TestHCRefusesUnavailableUpdateCommands(t *testing.T) {
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
 	s := hcTestServer(t)
-	s.updateM = nil
 	s.appDeployM = nil
 	s.piIntegration = piintegration.New(nil, func() []string { panic("Pi integration invoked") })
 	useProductionHandler(t, s)
@@ -121,7 +124,11 @@ func TestHCRefusesOwnerCommandsWithoutInvokingManagers(t *testing.T) {
 		if err := json.Unmarshal(data, &result); err != nil {
 			t.Fatal(err)
 		}
-		if result["type"] != "command_result" || result["action"] != action || result["ok"] != false || result["phase"] != "failed" || !strings.Contains(result["error"].(string), "TUI relay") {
+		reason := "TUI relay"
+		if action == "check_update" || action == "install_update" {
+			reason = "update manually with install.sh"
+		}
+		if result["type"] != "command_result" || result["action"] != action || result["ok"] != false || result["phase"] != "failed" || !strings.Contains(result["error"].(string), reason) {
 			t.Fatalf("%s: %s", action, data)
 		}
 	}

@@ -538,6 +538,18 @@ installed_service_env_file() {
     esac
 }
 
+select_instance() {
+    local backend="$1"
+
+    if [ "$backend" != herdr ]; then
+        unset HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT \
+            HERDR_TAILSCALE_PORT HERDR_GATEWAY_URL HERDR_GATEWAY_SELECTION CLOUDFLARED_CONFIG \
+            HERDR_BIN HERDR_BIN_PATH HERDR_SOCKET_PATH
+    fi
+    export HERDR_RELAY_BACKEND="$backend"
+    resolve_relay_instance
+}
+
 adopt_installed_service_env() {
     local service_env
 

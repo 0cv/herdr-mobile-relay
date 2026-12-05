@@ -34,6 +34,8 @@ var sweepWorkers = launchd.SweepWorkers
 var semverPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 
 type Manager struct {
+	nativeBackend string
+
 	releaseRoot string
 	runtimeDir  string
 	herdrBin    string
@@ -81,7 +83,7 @@ type gitObject struct {
 	} `json:"object,omitempty"`
 }
 
-func NewManager(releaseRoot, runtimeDir, herdrBin, version, revision, healthURL string) *Manager {
+func NewManager(releaseRoot, runtimeDir, herdrBin, version, revision, healthURL, backend string) *Manager {
 	manager := &Manager{
 		releaseRoot: releaseRoot,
 		runtimeDir:  runtimeDir,
@@ -94,6 +96,9 @@ func NewManager(releaseRoot, runtimeDir, herdrBin, version, revision, healthURL 
 		client: &http.Client{
 			Timeout: 15 * time.Second,
 		},
+	}
+	if backend == "hc" || backend == "rex" {
+		manager.nativeBackend = backend
 	}
 	if tokenFile := strings.TrimSpace(os.Getenv("HERDR_GITHUB_TOKEN_FILE")); filepath.IsAbs(tokenFile) {
 		manager.tokenFile = filepath.Clean(tokenFile)
@@ -154,7 +159,7 @@ func (m *Manager) Check(ctx context.Context) State {
 	}
 	m.metadata = metadata
 	newer := NewerVersion(metadata.Version, m.version)
-	eligible, reason := m.eligibility()
+	eligible, reason := m.CanUpdate()
 	m.state = State{
 		State:            "current",
 		CurrentVersion:   m.version,
@@ -191,12 +196,15 @@ func (m *Manager) Schedule(
 	defer m.mu.Unlock()
 	m.reconcile(false)
 	m.state = m.loadState()
-	if m.state.State != "available" || !m.state.CanInstall {
-		reason := m.state.Reason
+	if eligible, reason := m.CanUpdate(); !eligible {
+		return "", m.publicState(m.state), errors.New(reason)
+	}
+	if state := m.publicState(m.state); state.State != "available" || !state.CanInstall {
+		reason := state.Reason
 		if reason == "" {
 			reason = "No installable update is available"
 		}
-		return "", m.publicState(m.state), errors.New(reason)
+		return "", state, errors.New(reason)
 	}
 	if expectedVersion != m.state.AvailableVersion || expectedRevision != m.state.TargetRevision {
 		return "", m.publicState(m.state), errors.New("The advertised update changed; check again before installing")
@@ -215,6 +223,7 @@ func (m *Manager) Schedule(
 	job := Job{
 		ReleaseRoot:       m.releaseRoot,
 		HerdrBin:          m.herdrBin,
+		NativeBackend:     m.nativeBackend,
 		TargetVersion:     m.metadata.Version,
 		TargetRevision:    m.metadata.Revision,
 		StatePath:         m.statePath(),
@@ -461,9 +470,15 @@ func (m *Manager) token() string {
 	return ""
 }
 
-func (m *Manager) eligibility() (bool, string) {
+func (m *Manager) CanUpdate() (bool, string) {
+	if m.nativeBackend != "" && os.Getenv("HERDR_RELAY_INSTALLED_SERVICE") != "1" {
+		return false, "Phone updates require an installed background relay service; update manually with install.sh and restart Quick Start"
+	}
 	if !semverPattern.MatchString(m.version) || !validRevision(m.revision) {
 		return false, "Managed updates require a released relay build"
+	}
+	if m.nativeBackend != "" {
+		return true, ""
 	}
 	if !filepath.IsAbs(m.herdrBin) {
 		return false, "Managed updates require an absolute Herdr executable path"
@@ -550,7 +565,7 @@ func (m *Manager) reconcile(includeScheduled bool) {
 	if !reconcilable {
 		return
 	}
-	if state.TargetVersion == m.version &&
+	if m.nativeBackend == "" && state.TargetVersion == m.version &&
 		strings.EqualFold(state.TargetRevision, m.revision) {
 		state.State = "succeeded"
 		state.CurrentVersion = m.version
@@ -578,14 +593,25 @@ func (m *Manager) reconcile(includeScheduled bool) {
 		return
 	}
 	workerjob.RecoverOrphan(filepath.Join(m.releaseRoot, "update.lock"), func() {
+		if latest, err := readState(statePath); err != nil || latest != state {
+			return
+		}
 		state.State = "failed"
 		state.FinishedAt = time.Now().UTC().Format(time.RFC3339)
-		state.Error = "Herdr plugin update worker stopped before completion; run the update again"
+		state.Error = "Relay update worker stopped before completion; run the update again"
 		_ = writeState(statePath, state)
 	})
 }
 
 func (m *Manager) publicState(state State) State {
+	if m.nativeBackend != "" && state.State == "available" {
+		_, installed, err := loadCurrentRelease(m.releaseRoot)
+		if err != nil || !matchesReleaseIdentity(installed, m.version, m.revision) {
+			state.State = "blocked"
+			state.CanInstall = false
+			state.Reason = "Restart the relay to finish the manual install before updating from the phone"
+		}
+	}
 	state.CurrentVersion = m.version
 	state.CurrentRevision = m.revision
 	state.Error = compact(state.Error, 500)
