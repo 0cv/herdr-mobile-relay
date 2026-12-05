@@ -39,10 +39,10 @@ func (s *Server) handleReadPane(ctx context.Context, client *transport.ClientCon
 // pane_size_lease, so only a request carrying opt_in is honoured: anything
 // else fails before any Herdr, process or TTY access. Release stays an
 // idempotent cleanup; immediate skips the navigation grace.
-func (s *Server) handlePaneSizeCommand(client *transport.ClientConn, inbound protocol.Inbound) {
+func (s *Server) handlePaneSizeCommand(ctx context.Context, client *transport.ClientConn, inbound protocol.Inbound) {
 	reply := s.reply(client, inbound.RequestID, inbound.Type, inbound.PaneID)
 	if inbound.Type == "release_pane_size" {
-		if err := s.paneSizeM.Release(client.Context(), client.ID(), inbound.PaneID, inbound.Immediate); err != nil {
+		if err := s.paneSizeM.Release(ctx, client.ID(), inbound.PaneID, inbound.Immediate); err != nil {
 			reply.fail(panesize.PublicMessage(err))
 			return
 		}
@@ -53,7 +53,7 @@ func (s *Server) handlePaneSizeCommand(client *transport.ClientConn, inbound pro
 		reply.fail(panesize.ErrUnavailable.Error())
 		return
 	}
-	columns, rows, err := s.paneSizeM.Acquire(client.Context(), client.ID(), inbound.PaneID, inbound.Columns, inbound.Rows)
+	columns, rows, err := s.paneSizeM.Acquire(ctx, client.ID(), inbound.PaneID, inbound.Columns, inbound.Rows)
 	if err != nil {
 		s.logger.Debug("pane size lease failed", "pane_id", inbound.PaneID, "error", err)
 		reply.fail(panesize.PublicMessage(err))

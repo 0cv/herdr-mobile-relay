@@ -80,6 +80,7 @@ type fakeRex struct {
 	blocks    map[string]*fakeBlock
 	watchers  []*fakeWatcher
 	dials     int
+	scans     int
 	operation func(string, map[string]any) (any, string)
 }
 
@@ -109,7 +110,8 @@ func (f *fakeRex) handle(s fakeServer) {
 			return
 		}
 		payload, _ := req["payload"].(map[string]any)
-		result, code := f.answer(s, req["method"].(string), payload)
+		method := req["method"].(string)
+		result, code := f.answer(s, method, payload)
 		response := map[string]any{"type": "response", "id": req["id"], "seq": 0}
 		if code != "" {
 			response["error"] = map[string]any{"code": code, "message": code, "status": 404}
@@ -148,6 +150,7 @@ func (f *fakeRex) answer(s fakeServer, method string, payload map[string]any) (a
 		}
 		return map[string]any{"active_window_id": session.activeWindow, "windows": windows}, ""
 	case "session.list_blocks":
+		f.scans++
 		if f.session(sessionID) == nil {
 			return nil, "session_not_found"
 		}
@@ -232,6 +235,28 @@ func (f *fakeRex) dialCount() int {
 	return f.dials
 }
 
+func ReconciliationFixture(t *testing.T) (socket string, scans func() int, setStatus func(string), emitStatusChange func()) {
+	t.Helper()
+	f, path := newFakeRex(t)
+	f.update(func() { apiSession(f) })
+	scans = func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.scans
+	}
+	setStatus = func(status string) {
+		f.update(func() {
+			r := &f.blocks["block:1"].records[0]
+			r.State = status
+			r.UpdatedAt = r.UpdatedAt.Add(time.Second)
+		})
+	}
+	emitStatusChange = func() {
+		f.emit("session:1", "block_event", map[string]string{"name": "program_status_changed"})
+	}
+	return path, scans, setStatus, emitStatusChange
+}
+
 var reportedAt = time.Date(2026, 12, 3, 16, 0, 0, 0, time.UTC)
 
 // apiSession holds one Claude Code terminal, one Codex terminal waiting on an
@@ -252,7 +277,7 @@ func apiSession(f *fakeRex) {
 			foreground: &Process{PID: 11, Name: "codex", Argv0: "codex", Cwd: "/src/api"},
 			records: []StatusRecord{
 				{State: "working", App: "codex", UpdatedAt: reportedAt},
-				{ID: "tool", State: "blocked", Kind: "permission", UpdatedAt: reportedAt.Add(time.Second)},
+				{ID: "tool", State: "blocked", UpdatedAt: reportedAt.Add(time.Second)},
 			},
 		},
 		"block:3": {

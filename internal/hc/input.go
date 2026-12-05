@@ -26,7 +26,7 @@ func validateText(text string) error {
 
 func (c *Client) SendInput(ctx context.Context, paneID string, input herdr.PaneInput) error {
 	if len(input.Keys) != 0 {
-		return unsupported()
+		return c.Unsupported()
 	}
 	return c.SendText(ctx, paneID, input.Text)
 }

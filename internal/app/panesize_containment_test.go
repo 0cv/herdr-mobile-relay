@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/0cv/herdr-mobile-relay/internal/coordinator"
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 	"github.com/0cv/herdr-mobile-relay/internal/panesize"
 	"github.com/0cv/herdr-mobile-relay/internal/protocol"
@@ -239,6 +240,38 @@ func TestPaneSizeCommandsOnAllIngresses(t *testing.T) {
 				t.Fatalf("immediate release: size=%+v writes=%d", size, writes)
 			}
 		})
+	}
+}
+
+type dispatchCheckingSizer struct {
+	paneSizer
+	beforeAcquire func()
+}
+
+func (s dispatchCheckingSizer) Acquire(ctx context.Context, clientID, paneID string, columns, rows int) (int, int, error) {
+	s.beforeAcquire()
+	if err := herdr.CheckDispatch(ctx); err != nil {
+		return 0, 0, err
+	}
+	return s.paneSizer.Acquire(ctx, clientID, paneID, columns, rows)
+}
+
+func TestPaneSizeLeaseRechecksExactTarget(t *testing.T) {
+	e := newPaneFrameEnv(t)
+	fakes := newPaneSizeFakes(e.server)
+	state := e.server.state
+	e.server.paneSizeM = dispatchCheckingSizer{paneSizer: e.server.paneSizeM, beforeAcquire: func() {
+		agent, _ := state.Agent("pane-1")
+		agent.TerminalID = "replacement"
+		state.CommitInventory([]*coordinator.AgentState{agent}, state.RevisionCounter())
+	}}
+
+	result := e.exchange(t, map[string]any{
+		"type": "lease_pane_size", "columns": 80, "opt_in": true, "target": e.target(t, "pane-1"),
+	})
+	expectCommandResult(t, result, "lease_pane_size", false, "failed", "Resize Session failed")
+	if _, _, writes := fakes.snapshot(); writes != 0 {
+		t.Fatalf("replaced terminal was resized: %d writes", writes)
 	}
 }
 

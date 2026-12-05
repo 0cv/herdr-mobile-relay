@@ -1,10 +1,8 @@
 package rex
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,29 +13,17 @@ func TestRealResizeSession(t *testing.T) {
 	ctx, bin, dir, addr := isolatedRex(t, false)
 	socket := strings.TrimPrefix(addr, "unix://")
 	log := filepath.Join(dir, "sizes")
-	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "-S", addr, "new", "--json", "--shell", "none", "resize", "--", "sh", "-c", `trap 'stty size >> "$1"' WINCH; echo ready >> "$1"; while :; do sleep 0.05; done`, "sh", log).CombinedOutput()
-	if err != nil {
-		t.Fatalf("new: %s: %v", out, err)
-	}
-	var res struct {
-		Session string `json:"session_id"`
-		Windows []struct {
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
-	}
-	if err := json.Unmarshal(out, &res); err != nil {
-		t.Fatal(err)
-	}
+	res := newLayoutSession(t, ctx, bin, addr, "resize", "sh", "-c", `trap 'stty size >> "$1"' WINCH; echo ready >> "$1"; while :; do sleep 0.05; done`, "sh", log)
 	id := res.Windows[0].Blocks[0]
-	desktop := terminal{dial(t, socket), res.Session, id}
+	desktop := terminal{dial(t, socket), res.ID, id}
 	call := func(method string, p any) {
 		t.Helper()
 		if _, err := desktop.conn.Call(ctx, method, p, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	call("session.attach", map[string]string{"session_id": res.Session})
-	call("session.own_block", map[string]any{"session_id": res.Session, "block_ids": []string{id}, "mode": "take"})
+	call("session.attach", map[string]string{"session_id": res.ID})
+	call("session.own_block", map[string]any{"session_id": res.ID, "block_ids": []string{id}, "mode": "take"})
 	wait := func(line string) {
 		t.Helper()
 		for {

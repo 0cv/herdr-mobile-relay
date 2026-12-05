@@ -27,7 +27,7 @@ func (c *Client) Events(ctx context.Context) (herdr.TopologySnapshot, herdr.Topo
 		conn.Close()
 		return herdr.TopologySnapshot{}, nil, err
 	}
-	return t.snapshot(), &topologyStream{client: c, conn: conn, seq: seq}, nil
+	return t, &topologyStream{client: c, conn: conn, seq: seq}, nil
 }
 
 func (s *topologyStream) Next(ctx context.Context) (herdr.TopologySnapshot, error) {
@@ -42,19 +42,14 @@ func (s *topologyStream) Next(ctx context.Context) (herdr.TopologySnapshot, erro
 		// The read below already includes everything queued so far.
 		s.conn.dropQueuedEvents()
 		readCtx, cancel := withDefaultTimeout(ctx)
+		defer cancel()
 		var sessions struct {
 			Sessions []sessionInfo `json:"sessions"`
 		}
 		if _, err := s.conn.Call(readCtx, "session.list", nil, &sessions); err != nil {
-			cancel()
 			return herdr.TopologySnapshot{}, err
 		}
-		t, err := s.client.readTopology(readCtx, s.conn, sessions.Sessions)
-		cancel()
-		if err != nil {
-			return herdr.TopologySnapshot{}, err
-		}
-		return t.snapshot(), nil
+		return s.client.readTopology(readCtx, s.conn, sessions.Sessions)
 	}
 }
 

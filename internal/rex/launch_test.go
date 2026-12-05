@@ -3,10 +3,11 @@ package rex
 import (
 	"context"
 	"errors"
-	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 )
 
 func TestCreateTerminalRequests(t *testing.T) {
@@ -72,20 +73,30 @@ func TestCreateTerminalRequests(t *testing.T) {
 }
 
 func TestLaunchWaitReady(t *testing.T) {
-	for _, ready := range []bool{true, false} {
-		f, path := newFakeRex(t)
-		records := []StatusRecord{{ID: "child", State: "idle"}}
-		if ready {
-			records = append(records, StatusRecord{State: "idle"})
-		}
-		f.blocks["b"] = &fakeBlock{sessionID: "s", records: records}
-		f.operation = func(string, map[string]any) (any, string) { return map[string]any{"block_ids": []string{"b"}}, "" }
-		ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
-		p, got, err := New(path).LaunchTerminal(ctx, []string{"/bin/sh"}, "/tmp", "shell", "s", "w", true)
-		if err != nil || p.ID != "b" || got != ready || (!ready && ctx.Err() == nil) {
-			t.Fatalf("ready=%t pane=%+v err=%v", got, p, err)
-		}
-		cancel()
+	for _, tc := range []struct {
+		name, root, child string
+		ready             bool
+	}{
+		{"idle", "idle", "idle", true},
+		{"child only", "", "idle", false},
+		{"blocked child", "idle", "blocked", false},
+		{"thinking root", "thinking", "idle", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, path := newFakeRex(t)
+			records := []StatusRecord{{ID: "child", State: tc.child}}
+			if tc.root != "" {
+				records = append(records, StatusRecord{State: tc.root})
+			}
+			f.blocks["b"] = &fakeBlock{sessionID: "s", records: records}
+			f.operation = func(string, map[string]any) (any, string) { return map[string]any{"block_ids": []string{"b"}}, "" }
+			ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
+			defer cancel()
+			p, got, err := New(path).LaunchTerminal(ctx, []string{"/bin/sh"}, "/tmp", "shell", "s", "w", true)
+			if err != nil || p.ID != "b" || got != tc.ready || (!tc.ready && ctx.Err() == nil) {
+				t.Fatalf("ready=%t pane=%+v err=%v", got, p, err)
+			}
+		})
 	}
 }
 

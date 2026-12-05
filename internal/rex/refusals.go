@@ -1,42 +1,6 @@
 package rex
 
-import (
-	"context"
-
-	"github.com/0cv/herdr-mobile-relay/internal/herdr"
-)
-
-func unsupported() error {
-	return &herdr.CLIError{Code: "unsupported_method", Message: "Not available on Rex"}
-}
-
-func (c *Client) WorktreeList(context.Context, string) (*herdr.WorktreeListResult, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) WorktreeCreate(context.Context, string, string, string, string) (*herdr.WorktreeMutationResult, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) WorktreeOpen(context.Context, string, string, string, string) (*herdr.WorktreeMutationResult, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) WorktreeRemove(context.Context, string, bool) (*herdr.WorktreeRemoveResult, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) PaneRun(context.Context, string, []string) error { return unsupported() }
-
-func (c *Client) AgentGet(context.Context, string) (*herdr.AgentInfo, error) {
-	return nil, unsupported()
-}
-
-func (c *Client) StartAgent(context.Context, string, string, string, int, ...string) (string, error) {
-	return "", unsupported()
-}
-
-func (c *Client) RenameAgent(context.Context, string, string) error { return unsupported() }
+import "context"
 
 func (c *Client) IntegrationStatus(context.Context) ([]byte, error) { return []byte("{}"), nil }
 

@@ -105,10 +105,8 @@ func (c *Client) LaunchTerminal(ctx context.Context, argv []string, cwd, name, w
 		if err := conn.CallBlock(ctx, p.WorkspaceID, p.ID, TerminalCreator+".program_status", nil, &status); err != nil {
 			return p, false, nil
 		}
-		for _, r := range status.Records {
-			if r.ID == "" && r.State == "idle" {
-				return p, true, nil
-			}
+		if _, r := Status(status.Records); r.State == "idle" {
+			return p, true, nil
 		}
 		select {
 		case <-ctx.Done():
@@ -138,7 +136,7 @@ func (c *Client) StopPane(ctx context.Context, pane string) error {
 }
 func (c *Client) WorkspaceClose(ctx context.Context, workspaceID string, closeGroup bool) error {
 	if closeGroup {
-		return unsupported()
+		return c.Unsupported()
 	}
 	ctx, cancel := withDefaultTimeout(ctx)
 	defer cancel()

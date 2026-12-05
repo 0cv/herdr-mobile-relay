@@ -347,6 +347,16 @@ type Inventory struct {
 	Panes []Pane
 }
 
+func AgentPanes(panes []Pane) []Pane {
+	agents := make([]Pane, 0, len(panes))
+	for _, pane := range panes {
+		if pane.Agent != "" {
+			agents = append(agents, pane)
+		}
+	}
+	return agents
+}
+
 func (c *Client) GetInventory(ctx context.Context) (*Inventory, error) {
 	var result struct {
 		Agents *[]Pane `json:"agents"`
@@ -709,12 +719,12 @@ func (c *Client) SendKeys(ctx context.Context, paneID string, keys []string) err
 }
 
 func pagingKeySequence(key string) string {
-	base, modifiers, ok := parseTerminalChord(key)
+	base, modifiers, ok := ParseTerminalChord(key)
 	if !ok {
 		return ""
 	}
 	var parameter, final string
-	switch base {
+	switch strings.ToLower(base) {
 	case "pageup":
 		parameter, final = "5", "~"
 	case "pagedown":
