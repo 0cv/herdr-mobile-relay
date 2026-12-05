@@ -119,7 +119,7 @@ var hookAgents = []hookAgent{
 	{name: "claude", dir: ".claude", file: "settings.json", event: "SessionStart", matcher: "^(startup|resume|clear|compact|fork)$"},
 	{
 		name: "codex", dir: ".codex", file: "hooks.json", event: "SessionStart",
-		installNote: "codex: start Codex with --no-daemon in herdr.app terminals; its Conversation appears after the first prompt",
+		installNote: "codex: start Codex with --no-daemon in herdr.app and Rex terminals; its Conversation appears after the first prompt",
 	},
 	{name: "cursor", dir: ".cursor", file: "hooks.json", event: "sessionStart", flat: true, version: 1},
 	{name: "qoder", dir: ".qoder", file: "settings.json", event: "SessionStart"},

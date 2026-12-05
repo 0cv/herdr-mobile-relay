@@ -76,7 +76,7 @@ func TestHooksLifecycle(t *testing.T) {
 				}
 				if op == "install" && strings.Contains(out.String(), "codex: installed\n") {
 					lines++
-					if !strings.HasSuffix(out.String(), "codex: start Codex with --no-daemon in herdr.app terminals; its Conversation appears after the first prompt\n") {
+					if !strings.HasSuffix(out.String(), "codex: start Codex with --no-daemon in herdr.app and Rex terminals; its Conversation appears after the first prompt\n") {
 						t.Fatalf("missing Codex guidance: %q", out.String())
 					}
 				}

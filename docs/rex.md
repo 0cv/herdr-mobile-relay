@@ -112,7 +112,7 @@ installed release.
 | --- | --- | --- |
 | Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Restart Claude Code. `rex skill setup` also works. |
 | Pi | Pi's resume record in Rex (`pi --session`). | Pi 1.6.1 or later. |
-| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | Restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as on [core](herdr-core.md#conversation-on-core). |
+| Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | Restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as below. |
 | Hermes, Grok | Their session registries, as on core. | Nothing. |
 
 The hooks run the installed relay, so they report from Rex terminals only with
@@ -120,6 +120,21 @@ a release that supports Rex. Inside a Rex terminal, a hook checks that it runs
 under the terminal's foreground process, then saves the session in
 `~/.local/state/herdr-mobile-relay/rex-sessions/`, readable only by you. It
 changes nothing in Rex. Records of closed terminals are removed after an hour.
+
+Codex runs its hooks in its shared background server by default, outside the
+Rex terminal, so the hook cannot tell which terminal the session belongs to.
+Codex started from the phone gets `--no-daemon` from the relay. For Codex you
+start yourself, use `codex --no-daemon`, or add to `~/.zshrc`:
+
+```zsh
+if [[ -n "$REX_BLOCK" ]]; then
+  codex() { command codex --no-daemon "$@"; }
+fi
+```
+
+Codex shows "1 hook needs review before it can run" until the hook is approved
+in `/hooks`, and again after `agent-hooks install` points it at a different
+relay binary.
 
 ## Resize Session
 
