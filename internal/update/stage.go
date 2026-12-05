@@ -54,8 +54,11 @@ func prepareTargetReleaseFrom(
 		return stagedRelease{}, err
 	}
 
-	runtimeDir := filepath.Dir(job.StatePath)
-	stageRoot, err := os.MkdirTemp(runtimeDir, ".update-stage-")
+	stageParent := filepath.Dir(job.StatePath)
+	if job.NativeBackend != "" {
+		stageParent = filepath.Join(job.ReleaseRoot, "releases")
+	}
+	stageRoot, err := os.MkdirTemp(stageParent, ".update-stage-")
 	if err != nil {
 		return stagedRelease{}, fmt.Errorf("create update stage: %w", err)
 	}

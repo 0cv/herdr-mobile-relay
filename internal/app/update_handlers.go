@@ -10,9 +10,11 @@ import (
 
 func (s *Server) handleUpdate(ctx context.Context, client *transport.ClientConn, inbound protocol.Inbound) {
 	reply := s.reply(client, inbound.RequestID, inbound.Type, "")
-	if !s.cfg.TUI() {
-		reply.fail("Updates from the phone are only available on the Herdr TUI relay")
-		return
+	if inbound.Type != "deploy_app_update" {
+		if eligible, reason := s.updateM.CanUpdate(); !eligible {
+			reply.fail(reason)
+			return
+		}
 	}
 	switch inbound.Type {
 	case "check_update":
@@ -25,7 +27,7 @@ func (s *Server) handleUpdate(ctx context.Context, client *transport.ClientConn,
 		s.hub.Broadcast(map[string]any{"type": "update_status", "update": updateState})
 		reply.complete(map[string]any{"update": updateState})
 	case "install_update":
-		deployAppFirst := s.appDeployM.Required()
+		deployAppFirst := s.cfg.TUI() && s.appDeployM.Required()
 		expectedAppOrigin := ""
 		if deployAppFirst {
 			if originErr := s.appDeployM.ValidateOrigin(inbound.ExpectedOrigin); originErr != nil {
@@ -48,6 +50,10 @@ func (s *Server) handleUpdate(ctx context.Context, client *transport.ClientConn,
 		s.hub.Broadcast(map[string]any{"type": "update_status", "update": updateState})
 		reply.schedule(map[string]any{"job": job, "update": updateState})
 	case "deploy_app_update":
+		if !s.cfg.TUI() {
+			reply.fail("App deployment is only available on the Herdr TUI relay")
+			return
+		}
 		job, deployState, scheduleErr := s.appDeployM.Schedule(ctx, inbound.ExpectedVersion, inbound.ExpectedRevision, inbound.ExpectedOrigin)
 		if scheduleErr != nil {
 			reply.failWithData(scheduleErr.Error(), map[string]any{"app_deploy": deployState})

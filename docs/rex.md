@@ -90,9 +90,12 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Cursor 2026.10.22 | Recognised; reports no status, so it appears as unknown. |
 | Hermes | Recognised by its `~/.hermes` installation; reports no status, so it appears as unknown. |
 
-Not available on Rex: Git worktrees, phone-driven updates, app deployment and
-the WebRTC gateway transport. The Pi Integration switch stays on the Herdr TUI
-relay, which owns the shared Pi extension.
+Not available on Rex: Git worktrees, app deployment and the WebRTC gateway
+transport. The Pi Integration switch stays on the Herdr TUI relay, which owns
+the shared Pi extension.
+
+Foreground (Quick Start) Rex relays must be updated manually. An installed Rex
+service supports [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).
 
 ## Conversation
 

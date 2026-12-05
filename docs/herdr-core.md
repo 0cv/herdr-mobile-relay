@@ -37,8 +37,8 @@ commands below.
 
 The phone hides actions that core does not support: agent identity renaming;
 tab creation and close; creating and closing workspaces, and worktrees; the Pi
-integration switch; phone-driven relay updates and app deploys. Core upgrades
-are manual.
+integration switch; and app deployment. Foreground (Quick Start) core relays
+must be updated manually.
 
 ## Live questions on idle panes
 
@@ -247,6 +247,5 @@ agent hooks. Full TUI uninstall refuses while the core service remains installed
 remove core first.
 
 WebRTC gateway transport is refused on core, and the Herdr plugin's build and
-pane launchers are TUI-only. Phone-driven updates, app deployment and Pi
-integration management remain TUI-only. Updating the shared release changes what both services use on their
-next restart; reinstall/restart the core service manually after updating.
+pane launchers, app deployment and Pi integration management are TUI-only.
+Installed core services support [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).

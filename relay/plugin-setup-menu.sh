@@ -9,20 +9,9 @@ unset HERDR_RELAY_BACKEND
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-# Runs only inside a subshell (see in_instance): it rewrites the environment so
-# the chosen relay resolves its own env file, service and ports. The core relay
-# never inherits the Herdr TUI pane's configuration.
-select_instance() {
-    local backend="$1"
-
-    if [ "$backend" != herdr ]; then
-        unset HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT \
-            HERDR_TAILSCALE_PORT HERDR_GATEWAY_URL HERDR_GATEWAY_SELECTION CLOUDFLARED_CONFIG \
-            HERDR_BIN HERDR_BIN_PATH HERDR_SOCKET_PATH
-    fi
-    export HERDR_RELAY_BACKEND="$backend"
-    resolve_relay_instance
-    adopt_installed_service_env
+load_instance() {
+    select_instance "$1" || return 1
+    adopt_installed_service_env || return 1
     ENV_FILE="$(relay_env_file "$SCRIPT_DIR")"
     load_relay_env "$ENV_FILE"
 }
@@ -31,14 +20,14 @@ in_instance() {
     local backend="$1"
     shift
     (
-        select_instance "$backend" || exit 1
+        load_instance "$backend" || exit 1
         "$@"
     )
 }
 
 instance_value() {
     (
-        select_instance "$1" >/dev/null 2>&1 || exit 1
+        load_instance "$1" >/dev/null 2>&1 || exit 1
         printf '%s' "${!2}"
     )
 }
@@ -495,7 +484,7 @@ run_item() {
         fi
         status=0
         (
-            select_instance "$backend" || exit 1
+            load_instance "$backend" || exit 1
             cd "$SCRIPT_DIR"
             # shellcheck disable=SC2086
             set -- $command
