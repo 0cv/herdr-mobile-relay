@@ -1138,6 +1138,43 @@ func TestLapsedRowLeaseRestoresHeightOnly(t *testing.T) {
 	}
 }
 
+func TestLeaseNeverMakesThePaneLargerThanItsOwnSize(t *testing.T) {
+	f := newFixture(t)
+	device := f.addPane("pane-1", 321, "/dev/pts/7", 1)
+	if columns, rows := f.acquire("client-a", "pane-1", 160, 60); columns != 120 || rows != 40 {
+		t.Fatalf("Acquire() = %dx%d, want the pane's own 120x40", columns, rows)
+	}
+	if columns, rows, ok := f.m.ReadGeometry("client-a", "pane-1"); !ok || columns != 120 || rows != 40 {
+		t.Fatalf("ReadGeometry() = %dx%d, %v, want the applied 120x40", columns, rows, ok)
+	}
+	if got := f.writes(device); len(got) != 0 {
+		t.Fatalf("a lease larger than the pane wrote the terminal: %+v", got)
+	}
+	// The laptop shrinks the pane while the large lease is held.
+	f.setSize(device, 100, 30)
+	f.clock.Advance(10 * time.Second)
+	if columns, rows := f.acquire("client-a", "pane-1", 160, 60); columns != 100 || rows != 30 {
+		t.Fatalf("renewal = %dx%d, want the shrunk 100x30", columns, rows)
+	}
+	f.acquire("client-b", "pane-1", 60, 0)
+	if err := f.m.ReleaseClient(context.Background(), "client-b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Release(context.Background(), "client-a", "pane-1", true); err != nil {
+		t.Fatal(err)
+	}
+	want := []Winsize{
+		{Columns: 60, Rows: 30, XPixel: 960, YPixel: 640},
+		{Columns: 100, Rows: 30, XPixel: 960, YPixel: 640},
+	}
+	if got := f.writes(device); !slices.Equal(got, want) {
+		t.Fatalf("writes = %+v, want %+v", got, want)
+	}
+	if f.tracked() != 0 {
+		t.Fatalf("tracked = %d after the last lease ended", f.tracked())
+	}
+}
+
 func TestMultipleClientsApplyMinimumAndRestoreWhenLastLeaves(t *testing.T) {
 	f := newFixture(t)
 	device := f.addPane("pane-1", 321, "/dev/pts/7", 1)

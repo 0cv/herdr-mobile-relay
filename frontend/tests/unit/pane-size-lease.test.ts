@@ -148,6 +148,49 @@ it('re-reads the pane only when the applied size changes', async () => {
   expect(applied).toHaveBeenCalledTimes(2);
 });
 
+it('judges repeats by the size it asked for, not the smaller size the relay applied', async () => {
+  const { lease, state, leases, applied } = build();
+  const first = { paneId: target.pane_id };
+  state.frame = first;
+  state.columns = 160;
+  leases.mockResolvedValue({ columns: 119, rows: 0 });
+  lease.request(false);
+  await settle();
+  expect(lease.columns).toBe(119);
+  expect(lease.frameBaseline).toBe(first);
+
+  state.frame = { paneId: target.pane_id };
+  lease.request(false);
+  await settle();
+  expect(leases).toHaveBeenCalledTimes(1);
+
+  lease.request(true);
+  await settle();
+  expect(leases).toHaveBeenCalledTimes(2);
+  expect(lease.frameBaseline).toBe(first);
+  expect(applied).toHaveBeenCalledTimes(1);
+});
+
+it('sends the latest size when the screen returns to the last acknowledged size during a reply', async () => {
+  const { lease, state, leases } = build();
+  state.columns = 160;
+  leases.mockResolvedValueOnce({ columns: 119, rows: 0 });
+  lease.request(false);
+  await settle();
+
+  const pending = deferred<{ columns: number; rows: number }>();
+  leases.mockReturnValueOnce(pending.promise);
+  state.columns = 80;
+  lease.request(false);
+  await settle();
+  state.columns = 160;
+  lease.request(false);
+  pending.resolve({ columns: 80, rows: 0 });
+  await settle();
+  expect(leases).toHaveBeenCalledTimes(3);
+  expect(leases).toHaveBeenLastCalledWith(target, 160, 0);
+});
+
 it('ignores a reply that belongs to an older generation', async () => {
   const { lease, leases, applied } = build();
   const late = deferred<{ columns: number; rows: number }>();

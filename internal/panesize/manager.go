@@ -618,9 +618,9 @@ func (m *Manager) shutdownPane(ctx context.Context, paneID string, state *paneSt
 	return err
 }
 
-// ReadGeometry reports the leased geometry a pane read should use, but only
-// for a client that itself holds an active lease on that pane: everyone else
-// reads the pane at Herdr's own size.
+// ReadGeometry reports the size the lease applied, but only to a client that
+// itself holds an active lease on that pane: everyone else reads the pane at
+// Herdr's own size.
 func (m *Manager) ReadGeometry(clientID, paneID string) (int, int, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -635,11 +635,7 @@ func (m *Manager) ReadGeometry(clientID, paneID string) (int, int, bool) {
 	if _, owned := active[clientID]; !owned {
 		return 0, 0, false
 	}
-	columns, rows := active.Narrowest()
-	if rows == 0 {
-		rows = state.baseline.rows
-	}
-	return columns, rows, true
+	return state.applied.columns, state.applied.rows, true
 }
 
 // ResizedWithin reports whether a lease actually changed the pane's terminal
@@ -1069,13 +1065,15 @@ func (s *paneState) observeLocked(current Winsize) {
 // narrowest leased width and, when any client leases rows, the shortest
 // leased height. Without a row lease the height is the baseline when a lapsed
 // row lease must be undone, and otherwise whatever the terminal has now.
+// Herdr's grid stays at the pane's own size, so a lease never makes the pane
+// wider or taller than that: longer lines would wrap in the grid.
 func (s *paneState) leaseTargetLocked(current Winsize) size {
 	want := size{rows: int(current.Rows)}
-	var rows int
-	want.columns, rows = s.leases.Narrowest()
+	columns, rows := s.leases.Narrowest()
+	want.columns = min(columns, s.baseline.columns)
 	switch {
 	case rows > 0:
-		want.rows = rows
+		want.rows = min(rows, s.baseline.rows)
 	case s.applied.rows != s.baseline.rows:
 		want.rows = s.baseline.rows
 	}
