@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/0cv/herdr-mobile-relay/internal/hc"
+	"github.com/0cv/herdr-mobile-relay/internal/rex"
 )
 
 const maxPayload = 1 << 20
@@ -83,7 +84,8 @@ func truthy(value any) bool {
 
 func Run(agent string, input io.Reader) {
 	terminal, socket := os.Getenv("HC_TERMINAL_ID"), os.Getenv("HC_TERMINAL_SOCKET")
-	if terminal == "" || socket == "" {
+	block := os.Getenv("REX_BLOCK")
+	if terminal == "" && !rex.ValidBlockID(block) || terminal != "" && socket == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -97,6 +99,17 @@ func Run(agent string, input io.Reader) {
 		}
 		id := session(agent, data, os.Getenv)
 		if id == "" || ctx.Err() != nil {
+			return
+		}
+		if terminal == "" {
+			addr, err := rex.Socket()
+			if err != nil {
+				return
+			}
+			info, err := rex.New(addr).PaneProcessInfoFresh(ctx, block)
+			if err == nil {
+				reportRexSession(ctx, block, id, info.ForegroundProcessGroupID)
+			}
 			return
 		}
 		client := hc.New(socket)
@@ -113,6 +126,12 @@ func Run(agent string, input io.Reader) {
 	select {
 	case <-done:
 	case <-ctx.Done():
+	}
+}
+
+func reportRexSession(ctx context.Context, block, session string, pid int) {
+	if ancestor(ctx, pid, os.Getpid(), parentPID) {
+		_ = rex.WriteSessionRecord(block, session, pid)
 	}
 }
 

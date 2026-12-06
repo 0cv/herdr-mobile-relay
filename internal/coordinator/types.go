@@ -19,11 +19,12 @@ type Command struct {
 }
 
 type WorkerToken struct {
-	OperationID OperationID
-	PaneID      string
-	Generation  int64
-	AllowAbsent bool
-	Deadline    time.Time
+	launchIdentity *LaunchIdentity
+	OperationID    OperationID
+	PaneID         string
+	Generation     int64
+	AllowAbsent    bool
+	Deadline       time.Time
 }
 
 type EffectRunner interface {
@@ -43,12 +44,13 @@ type EffectResult struct {
 }
 
 type EffectContinuation struct {
-	PaneID      string
-	Generation  int64
-	AllowAbsent bool
-	Deadline    time.Time
-	Runner      EffectRunner
-	Finalize    func(*CommandResult, error) *CommandResult
+	launchIdentity *LaunchIdentity
+	PaneID         string
+	Generation     int64
+	AllowAbsent    bool
+	Deadline       time.Time
+	Runner         EffectRunner
+	Finalize       func(*CommandResult, error) *CommandResult
 }
 
 var (

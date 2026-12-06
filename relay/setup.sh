@@ -20,8 +20,9 @@ case "${1:-}" in
     "") ;;
     --install-missing) INSTALL_MISSING=1 ;;
     --tailscale-prerequisites) INSTALL_MISSING=1 ;;
-    --pi-install) require_tui_backend; exec bash "$SCRIPT_DIR/pi-commands.sh" install "${2:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}" ;;
-    --pi-remove) require_tui_backend; exec bash "$SCRIPT_DIR/pi-commands.sh" remove "${2:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}" ;;
+    --pi-install|--pi-remove)
+        [ "$HERDR_RELAY_BACKEND" = rex ] || require_tui_backend
+        exec bash "$SCRIPT_DIR/pi-commands.sh" "${1#--pi-}" "${2:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}" ;;
     *)
         echo "Usage: $0 [--install-missing | --pi-install [agent-dir] | --pi-remove [agent-dir]]"
         exit 2
@@ -103,7 +104,7 @@ find_missing_tools() {
         [ "$(relay_transport "$ENV_FILE")" = cloudflare ]; then
         required+=(cloudflared)
     fi
-    for command in "${required[@]}"; do
+    for command in ${required[@]+"${required[@]}"}; do
         if [ "$command" = "herdr" ] && [ -x "${HERDR_BIN:-}" ]; then
             continue
         fi
@@ -174,7 +175,7 @@ fi
 # Voices are cached outside the release, so this download happens once per
 # computer rather than once per update. The relay binary owns the catalog and
 # does the downloading, which the prerequisite check above already required.
-if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
     ensure_relay_env "$ENV_FILE"
 fi
 speech_missing="$("$SCRIPT_DIR/speech-voices.sh" --missing)"

@@ -253,6 +253,7 @@ export interface Agent {
   agent?: string;
   name?: string;
   status?: string;
+  raw_status?: string;
   session?: string;
   session_name?: string;
   project?: string;
@@ -451,6 +452,7 @@ export interface HerdrFeatureStatus {
 }
 
 export interface HerdrStatus {
+  product: 'rex' | 'herdr';
   installed_client_version: string;
   server_version: string;
   server_protocol: number;

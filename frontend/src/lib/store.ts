@@ -69,6 +69,7 @@ import {
   normalizeAgentInventory,
   normalizeAgentTargetFields,
   normalizeHerdrStatus,
+  productName,
   normalizePushPolicy,
   normalizeSlashCommandCatalog,
   normalizeWorkspace,
@@ -174,6 +175,7 @@ const INVENTORY_REQUIRED_COMMANDS: Record<string, true> = {
   agent_rename: true,
   tab_reorder: true,
   agent_stop: true,
+  interrupt_turn: true,
   agent_clear: true,
   workspace_create: true,
   workspace_rename: true,
@@ -186,6 +188,10 @@ const INVENTORY_REQUIRED_COMMANDS: Record<string, true> = {
   acknowledge_pane: true,
   copy_agent_response: true,
 };
+
+export function agentInventoryReady(connection: RelayConnectionView | null | undefined): boolean {
+  return connection?.status === 'connected' && connection.inventory.state === 'ready';
+}
 
 interface RelayConnection extends RelayConnectionView {
   transport: RelayTransport | null;
@@ -1485,9 +1491,9 @@ class RelayStore {
     }
     const protocolError = relayProtocolError(connection);
     if (protocolError && !allowProtocolMismatch) return Promise.reject(new CommandError(protocolError));
-    if (INVENTORY_REQUIRED_COMMANDS[String(payload.type)] && connection.inventory.state !== 'ready') {
+    if (INVENTORY_REQUIRED_COMMANDS[String(payload.type)] && !agentInventoryReady(connection)) {
       return Promise.reject(new CommandError(
-        connection.inventory.message || 'Herdr agent inventory is not ready on this computer',
+        connection.inventory.message || `${productName(connection.herdrStatus)} agent inventory is not ready on this computer`,
       ));
     }
     if (signal?.aborted) {
@@ -2106,7 +2112,7 @@ class RelayStore {
     }
     const appliedColumns = Number(result.data?.columns);
     if (!Number.isInteger(appliedColumns)
-      || appliedColumns < MIN_PANE_SIZE_COLUMNS
+      || appliedColumns < 1
       || appliedColumns > MAX_PANE_SIZE_COLUMNS) {
       throw new CommandError('Relay did not confirm the applied terminal columns');
     }

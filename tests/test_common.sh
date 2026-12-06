@@ -203,6 +203,25 @@ unset -f id
     fi
 )
 
+(
+    export HERDR_RELAY_BACKEND=rex REX_SERVER="unix://$WORK_DIR/rex socket" XDG_CONFIG_HOME="$WORK_DIR/rex-config" XDG_CACHE_HOME="$WORK_DIR/rex-cache"
+    unset HERDR_RELAY_ENV HERDR_RELAY_PORT HERDR_RELAY_PLUGIN_PORT
+    resolve_relay_instance
+    test "$HERDR_RELAY_ENV" = "$XDG_CONFIG_HOME/herdr-mobile-relay-rex/relay.env"
+    test "$RELAY_SYSTEMD_LABEL" = herdr-mobile-relay-rex.service
+    test "$RELAY_LAUNCHD_LABEL" = com.herdr-mobile-relay-rex.service
+    test "$RELAY_TAILSCALE_PORT" = 8445
+    ensure_relay_env "$HERDR_RELAY_ENV"
+    test "$(env_file_value "$HERDR_RELAY_ENV" REX_SERVER)" = "$REX_SERVER"
+    test "$(env_file_value "$HERDR_RELAY_ENV" HERDR_RELAY_PORT)" = 8379
+    test "$(env_file_value "$HERDR_RELAY_ENV" HERDR_RELAY_PLUGIN_PORT)" = 8380
+    unset HERDR_RELAY_BACKEND
+    resolve_relay_instance
+    test "$HERDR_RELAY_BACKEND" = rex
+    if HERDR_RELAY_BACKEND=hc resolve_relay_instance; then exit 1; fi
+    if HERDR_GATEWAY_URL=wss://gateway.invalid resolve_relay_instance; then exit 1; fi
+)
+
 DEV_RELAY_BIN="$WORK_DIR/dev/herdr-mobile-relay"
 mkdir -p "$(dirname "$DEV_RELAY_BIN")"
 printf '#!/bin/sh\nexit 0\n' > "$DEV_RELAY_BIN"
@@ -217,13 +236,14 @@ test "$(HERDR_RELAY_BIN="$DEV_RELAY_BIN" relay_binary)" = "$DEV_RELAY_BIN"
     export HERDR_RELAY_BIN="$DEV_RELAY_BIN"
 
     core_release_binary '{"version":"0.25.0","revision":"r","target":"t","backends":["herdr","hc"]}'
-    HERDR_RELAY_BACKEND=hc require_core_relay_release
+    HERDR_RELAY_BACKEND=hc require_backend_release
+    if HERDR_RELAY_BACKEND=rex require_backend_release; then exit 1; fi
 
     for old_identity in \
         '{"version":"0.24.0","revision":"r","target":"t"}' \
         '{"version":"0.25.0","revision":"r","target":"t","backends":["herdr"]}'; do
         core_release_binary "$old_identity"
-        if HERDR_RELAY_BACKEND=hc require_core_relay_release 2>"$WORK_DIR/core-release.err"; then
+        if HERDR_RELAY_BACKEND=hc require_backend_release 2>"$WORK_DIR/core-release.err"; then
             echo "core accepted a relay release without the hc backend: $old_identity" >&2
             exit 1
         fi
@@ -232,10 +252,10 @@ test "$(HERDR_RELAY_BIN="$DEV_RELAY_BIN" relay_binary)" = "$DEV_RELAY_BIN"
     done
 
     : > "$CORE_RELEASE_LOG"
-    HERDR_RELAY_BACKEND=herdr require_core_relay_release
+    HERDR_RELAY_BACKEND=herdr require_backend_release
     test ! -s "$CORE_RELEASE_LOG"
 
-    HERDR_RELAY_BIN="$WORK_DIR/missing/herdr-mobile-relay" HERDR_RELAY_BACKEND=hc require_core_relay_release
+    HERDR_RELAY_BIN="$WORK_DIR/missing/herdr-mobile-relay" HERDR_RELAY_BACKEND=hc require_backend_release
 )
 
 PACKAGED_RELEASE="$WORK_DIR/releases/0.0.0-test"

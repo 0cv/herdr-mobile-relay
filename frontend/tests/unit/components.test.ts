@@ -822,6 +822,17 @@ describe('accessible Svelte interactions', () => {
     vi.restoreAllMocks();
   });
 
+  it('names Rex when its agent inventory has no error detail', () => {
+    render(AgentList, {
+      agents: [], relays: [{ id: 'rex', label: 'Laptop', url: '', token: '' }],
+      connections: new Map([['rex', { status: 'connected', herdrStatus: { product: 'rex' }, inventory: { state: 'error' } } as any]]),
+      responding: new Set<string>(), onopen: vi.fn(),
+    });
+    const warning = screen.getByRole('status', { name: 'Laptop agent inventory unavailable' });
+    expect(warning).toHaveTextContent('its Rex agent inventory is unavailable.');
+    expect(warning).toHaveTextContent('Refresh after checking Rex on that computer.');
+  });
+
   it('shows degraded inventory, keeps stale agents visible, and disables approvals', () => {
     const connections = new Map([['fedora', {
       status: 'connected',

@@ -180,6 +180,21 @@ describe('settings relay status', () => {
     await waitFor(() => expect(screen.getByText('Push: synced')).toBeInTheDocument());
   });
 
+  it('names Rex in server and inventory status without Herdr advice', async () => {
+    render(SettingsView);
+    const socket = MockWebSocket.instances[0];
+    socket.open();
+    const status = { product: 'rex', features: { ordinary_json: { state: 'unknown', reason: 'timeout' } } };
+    socket.message({ type: 'push_config', protocol: 3, herdr_status: status, inventory: { state: 'starting' } });
+    expect(await screen.findByText('Rex server: unknown')).toBeVisible();
+    expect(screen.getByText('Loading Rex agent inventory…')).toBeVisible();
+    socket.message({ type: 'herdr_status', status: { ...status, generation: 1, server_version: '0.1.0-preview.25' } });
+    socket.message({ type: 'inventory_status', state: 'error' });
+    expect(await screen.findByText('Rex server: 0.1.0-preview.25')).toBeVisible();
+    expect(screen.getByText('Rex agent inventory unavailable.')).toBeVisible();
+    expect(screen.queryByText(/Herdr client:|Herdr server:|Herdr 0.9.0 recommended|Herdr API:/)).not.toBeInTheDocument();
+  });
+
   it('shows installed client and running server compatibility separately', async () => {
     render(SettingsView);
     const socket = MockWebSocket.instances[0];
@@ -702,6 +717,21 @@ describe('settings relay status', () => {
       release();
       clearUpdateProgress();
     }
+  });
+
+  it('offers a relay update when the relay itself serves the app', async () => {
+    vi.stubGlobal('location', { origin: 'http://127.0.0.1:8871' });
+    appUpdateStatus.update((status) => ({ ...status, state: 'deployment-required', upstreamVersion: '9.0.0' }));
+    render(SettingsView);
+    connectRelay({
+      release_version: '8.0.0',
+      capabilities: ['self_update'],
+      update: {
+        state: 'available', current_version: '8.0.0', available_version: '9.0.0',
+        target_revision: 'f'.repeat(40), can_install: true,
+      },
+    }, MockWebSocket.instances[0]);
+    expect(await screen.findByRole('button', { name: 'Update Relays' })).toBeEnabled();
   });
 
   it('confirms a separate app deployment through its authorized relay', async () => {

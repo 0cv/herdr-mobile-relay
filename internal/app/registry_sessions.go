@@ -101,7 +101,7 @@ func matchRegistrySession(entries []registryEntry, pid int, start float64) strin
 }
 
 func (s *Server) enrichRegistrySessions(ctx context.Context, agents []*coordinator.AgentState) {
-	if s.cfg.Backend != "hc" {
+	if s.cfg.TUI() {
 		return
 	}
 	home, err := os.UserHomeDir()

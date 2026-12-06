@@ -48,6 +48,9 @@ export class PaneSizeLease {
   private inFlight = false;
   private target: Agent | null = null;
   private queued: { columns: number; rows: number; force: boolean } | null = null;
+  // The relay can apply less than was asked, for example when the pane is
+  // narrower than this screen. Repeats are judged against what was asked.
+  private requested = { columns: 0, rows: 0 };
   // Set when the page goes hidden; renewals continue within the grace so a
   // desktop browser that reports occluded windows as hidden does not lapse
   // the lease on every app switch.
@@ -116,6 +119,7 @@ export class PaneSizeLease {
     this.target = null;
     this.columns = 0;
     this.rows = 0;
+    this.requested = { columns: 0, rows: 0 };
     this.renderedColumns = 0;
     this.clearSettling();
     this.queued = null;
@@ -154,8 +158,9 @@ export class PaneSizeLease {
     // bottom-anchored status bar in the scrollback, so while a text input
     // owns focus the lease keeps its resting height and may only grow; the
     // resize listeners re-measure the moment the keyboard closes.
-    if (this.host.typing() && rows && this.rows && rows < this.rows) rows = this.rows;
-    if (!force && columns === this.columns && rows === this.rows) return;
+    if (this.host.typing() && rows && this.requested.rows && rows < this.requested.rows) {
+      rows = this.requested.rows;
+    }
     if (this.queued && this.queued.columns === columns && this.queued.rows === rows) {
       this.queued = { columns, rows, force: this.queued.force || force };
     } else this.queued = { columns, rows, force };
@@ -203,16 +208,15 @@ export class PaneSizeLease {
         this.queued = null;
         const target = this.host.agent();
         if (!this.supported(target)) continue;
-        if (!request.force
-          && request.columns === this.columns
-          && request.rows === this.rows) continue;
+        const alreadyAsked = request.columns === this.requested.columns && request.rows === this.requested.rows;
+        if (!request.force && alreadyAsked) continue;
         const generation = this.generation;
         this.target = target;
         try {
-          if (request.columns !== this.columns
-            || request.rows !== this.rows) this.beginSettling();
+          if (!alreadyAsked) this.beginSettling();
           const applied = await this.host.lease(target, request.columns, request.rows);
           if (generation !== this.generation || !this.supported(target)) continue;
+          this.requested = { columns: request.columns, rows: request.rows };
           const changed = applied.columns !== this.columns
             || applied.rows !== this.rows;
           this.columns = applied.columns;
@@ -228,6 +232,7 @@ export class PaneSizeLease {
             this.queued = null;
             this.columns = 0;
             this.rows = 0;
+            this.requested = { columns: 0, rows: 0 };
             this.clearSettling();
             this.error = `Resize Session failed: ${(error as Error).message}`;
           }

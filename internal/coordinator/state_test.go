@@ -44,6 +44,20 @@ func TestInventoryFailureReportsServerNotRunning(t *testing.T) {
 	}
 }
 
+func TestInventoryFailureNamesTheConfiguredProduct(t *testing.T) {
+	state := testState()
+	state.SetProduct("Rex", "Open Rex or run `rex server start`.")
+	state.MarkInventoryFailure(herdr.ErrServerNotRunning)
+	if status := state.InventoryStatus(); status["error_code"] != "server_not_running" ||
+		status["message"] != "Rex is not running on this computer. Open Rex or run `rex server start`." {
+		t.Fatalf("inventory status = %+v, want the Rex start hint", status)
+	}
+	state.MarkInventoryFailure(errors.New("offline"))
+	if status := state.InventoryStatus(); status["message"] != "Unable to read the current Rex agent inventory." {
+		t.Fatalf("inventory status = %+v, want a generic Rex error", status)
+	}
+}
+
 func TestTopologyChurnMarksInventoryDegraded(t *testing.T) {
 	state := testState()
 	state.CommitInventory([]*AgentState{{PaneID: "pane-1", Status: "working"}}, 0)
@@ -874,5 +888,20 @@ func TestCustomAnswerMemoryNormalizesAndPrunes(t *testing.T) {
 	s.CommitInventory([]*AgentState{{PaneID: "pane-2", Status: "working"}}, s.RevisionCounter())
 	if remaining := s.CustomAnswers("pane-1"); remaining != nil {
 		t.Fatalf("answers survived pane removal: %#v", remaining)
+	}
+}
+
+func TestFirstSessionDiscoveryBumpsGenerationOnceWithIdleProbe(t *testing.T) {
+	state := testState()
+	state.EnableIdleQuestionProbe()
+	pane := func(session string) []*AgentState {
+		return []*AgentState{{PaneID: "pane-1", TerminalID: "term-1", Agent: "claude", Status: "idle", SessionID: session}}
+	}
+	state.CommitInventory(pane(""), state.RevisionCounter())
+	state.CommitInventory(pane(""), state.RevisionCounter())
+	before := state.Generation("pane-1")
+	state.CommitInventory(pane("session-1"), state.RevisionCounter())
+	if got := state.Generation("pane-1"); got != before+1 {
+		t.Fatalf("generation after first session discovery = %d, want %d", got, before+1)
 	}
 }

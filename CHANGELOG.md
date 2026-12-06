@@ -5,6 +5,53 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-06
+
+### Added
+
+- Pair a Rex relay over Tailscale or Cloudflare to see agent status, read
+  terminal screens and scrollback, answer prompts, read Conversation, and resize
+  terminals to the phone with Resize Session. See the [Rex guide](docs/rex.md).
+- On Rex, create, rename, reorder and close workspaces and tabs, start, stop and
+  clear agents, send passwords, and use Pi's runtime slash commands from the
+  phone, as on the Herdr TUI. Git worktrees stay TUI-only.
+- Update installed herdr-core and Rex relays from the phone, after a one-time
+  manual upgrade to this release. The update restarts every active installed
+  relay service and rolls back if the relay you updated from does not come back.
+- On herdr-core, viewing a result in herdr-app clears **New result** on paired
+  phones.
+- On herdr-core, controllers can stop the current turn from **More → Stop turn**
+  and see what happened.
+- On herdr-core, the phone warns when a sent prompt didn't start the agent
+  working.
+
+### Changed
+
+- Set up all detected Herdr TUI, core and Rex relays together over a stable
+  Cloudflare tunnel or Tailscale, with a separate QR for each.
+- Core and Rex setup install the agent hooks that Conversation needs, when the
+  shared release is installed. `agent-hooks status` warns when a hook points to
+  a different or missing relay binary.
+- `install.sh` refuses downgrades unless you set `ALLOW_DOWNGRADE=1`.
+
+### Fixed
+
+- On the Herdr TUI, Resize Session no longer makes a pane wider or taller
+  than its own size, which wrapped every line on tablets, desktop browsers
+  and landscape phones, and on the computer too.
+- Updating a Herdr TUI relay from the phone also restarts installed core and
+  Rex relays, which kept running the previous release.
+- Stopping or clearing an agent no longer reports "outcome unknown" when the
+  terminal closes before the stop returns.
+- A prompt given when starting an agent is typed even when the agent's session
+  is discovered just after it becomes ready.
+- Claude Code approvals that show the command between dashed lines, as in
+  Claude Code 2.1.335, now show that command on the phone instead of a dashed
+  line.
+- Answering a Claude Code approval from the phone no longer fails with
+  "Approval choices are no longer available" while Claude blinks the dot on
+  the tool line above the dialog.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added
@@ -2161,7 +2208,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.26.0...v0.26.1

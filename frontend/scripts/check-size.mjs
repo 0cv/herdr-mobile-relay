@@ -93,7 +93,10 @@ import { appScriptPattern, appStylePattern, releaseEntryPath } from './release-r
 // Raised from 176 KiB by 255 B for recent slash command suggestions.
 // Editable terminal key row and stable menu layout, with 32 B for build drift.
 // Raised from 177 KiB + 527 B for the relay-observed clocks on Home, with 32 B for build drift.
-const limit = 177 * 1024 + 740;
+// Raised by 356 B for core Stop turn and prompt feedback plus relay-hosted app
+// updates, with 32 B for build drift.
+// Raised by 37 B for keeping Resize Session within the pane's own size (issue #271).
+const limit = 177 * 1024 + 1133;
 const root = resolve(process.argv[2] || 'dist');
 const assetNames = await readdir(join(root, 'assets'));
 const appScript = assetNames.find((name) => appScriptPattern.test(name));

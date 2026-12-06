@@ -35,6 +35,7 @@ const (
 	FeatureAgentLaunch         = "agent_launch"
 	FeatureManualTerminalInput = "manual_terminal_input"
 	FeatureSecretInput         = "secret_input"
+	FeatureInterruptTurn       = "interrupt_turn"
 	FeatureSemanticInput       = "semantic_input"
 	FeaturePiIntegration       = "pi_integration"
 )
@@ -46,6 +47,7 @@ type FeatureEvidence struct {
 }
 
 type ServerStatus struct {
+	Product                    string                     `json:"product,omitempty"`
 	OneStepLaunch              bool                       `json:"-"`
 	InstalledClientVersion     string                     `json:"installed_client_version,omitempty"`
 	ServerVersion              string                     `json:"server_version,omitempty"`

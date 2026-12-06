@@ -7,12 +7,16 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
     load_relay_env "$HERDR_RELAY_ENV"
-elif [ -f "$HOME/Library/LaunchAgents/com.herdr-mobile-relay-hc.service.plist" ] ||
-    [ -f "$HOME/.config/systemd/user/herdr-mobile-relay-hc.service" ]; then
-    echo "Uninstall the herdr-core relay first (HERDR_RELAY_BACKEND=hc); it still needs the shared release and CLI." >&2
-    exit 1
+else
+    for backend in hc rex; do
+        if [ -f "$HOME/Library/LaunchAgents/com.herdr-mobile-relay-$backend.service.plist" ] ||
+            [ -f "$HOME/.config/systemd/user/herdr-mobile-relay-$backend.service" ]; then
+            echo "Uninstall HERDR_RELAY_BACKEND=$backend first; it still needs the shared release and CLI." >&2
+            exit 1
+        fi
+    done
 fi
 
 RELEASE_ROOT="$(relay_release_root)"
@@ -20,7 +24,7 @@ BIN_LINK="${HERDR_RELAY_BIN_DIR:-$HOME/.local/bin}/herdr-mobile-relay"
 
 # Resolve config/state directory from the environment the service actually uses.
 resolve_config_dir() {
-    if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+    if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
         dirname "$HERDR_RELAY_ENV"
         return
     fi
@@ -295,7 +299,7 @@ safe_remove_dir "$CACHE_DIR" "cache"
 
 echo ""
 echo "Herdr Mobile Relay has been uninstalled."
-if [ "$HERDR_RELAY_BACKEND" = hc ]; then
+if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
     exit 0
 fi
 if command -v herdr >/dev/null 2>&1; then

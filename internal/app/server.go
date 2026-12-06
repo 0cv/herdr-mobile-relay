@@ -37,6 +37,7 @@ import (
 	"github.com/0cv/herdr-mobile-relay/internal/protocol"
 	"github.com/0cv/herdr-mobile-relay/internal/push"
 	"github.com/0cv/herdr-mobile-relay/internal/question"
+	"github.com/0cv/herdr-mobile-relay/internal/rex"
 	"github.com/0cv/herdr-mobile-relay/internal/session"
 	"github.com/0cv/herdr-mobile-relay/internal/speech"
 	"github.com/0cv/herdr-mobile-relay/internal/transport"
@@ -153,8 +154,11 @@ type Server struct {
 }
 
 func newBackend(cfg *config.Config) backend.Backend {
-	if cfg.Backend == "hc" {
+	switch cfg.Backend {
+	case "hc":
 		return hc.New(cfg.SocketPath)
+	case "rex":
+		return rex.New(cfg.SocketPath)
 	}
 	return herdr.NewClient(cfg.HerdrBin, cfg.SocketPath)
 }
@@ -175,11 +179,19 @@ func New(cfg *config.Config, version, revision string, logger *slog.Logger) *Ser
 		hostname = hostname[:idx]
 	}
 	var paneSizeM paneSizer
-	if cfg.Backend == "hc" {
+	switch cfg.Backend {
+	case "hc":
 		hostname += " (core)"
 		poller.SetHostname(hostname)
+		poller.SetEventStatuses(true)
 		paneSizeM = hc.NewPaneSizer(herdrClient.(*hc.Client))
-	} else {
+	case "rex":
+		hostname += " (rex)"
+		poller.SetHostname(hostname)
+		poller.SetEventStatuses(true)
+		state.SetProduct("Rex", rex.StartHint)
+		paneSizeM = rex.NewPaneSizer(herdrClient.(*rex.Client))
+	default:
 		paneSizeM = panesize.NewManager(herdrClient, logger)
 	}
 	profResolver := profiles.NewResolver(cfg.ConfigHome, herdrClient)
@@ -264,7 +276,7 @@ func New(cfg *config.Config, version, revision string, logger *slog.Logger) *Ser
 		historyM:            histManager,
 		conversationM:       conversationReader,
 		conversationB:       conversationBrowser,
-		updateM:             relayupdate.NewManager(cfg.ReleaseRoot, cfg.RuntimeDir, cfg.HerdrBin, version, revision, healthURL),
+		updateM:             relayupdate.NewManager(cfg.ReleaseRoot, cfg.RuntimeDir, cfg.HerdrBin, version, revision, healthURL, cfg.Backend),
 		piIntegration:       piintegration.New(herdrmobilerelay.PiCommandBridge(), func() []string { return agentroots.PiConfigDirs(home) }),
 		appDeployM:          appdeploy.NewManager(cfg.RuntimeDir, cfg.WebRoot, version, revision),
 		uploadM:             uploadManager,

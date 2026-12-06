@@ -54,6 +54,7 @@ func TestPrepareTargetReleaseDownloadsVerifiesAndChecksCompatibility(t *testing.
 	}
 	job := Job{
 		ReleaseRoot:    releaseRoot,
+		NativeBackend:  "hc",
 		TargetVersion:  "1.2.4",
 		TargetRevision: nextTestRevision,
 		StatePath:      filepath.Join(runtimeDir, "update-state.json"),
@@ -63,6 +64,9 @@ func TestPrepareTargetReleaseDownloadsVerifiesAndChecksCompatibility(t *testing.
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(staged.Root)
+	if filepath.Dir(staged.Root) != filepath.Join(releaseRoot, "releases") {
+		t.Fatalf("native release staged outside releases: %s", staged.Root)
+	}
 	if staged.Manifest.Version != job.TargetVersion || staged.Manifest.Revision != job.TargetRevision {
 		t.Fatalf("staged manifest = %#v", staged.Manifest)
 	}

@@ -6,7 +6,7 @@ Control agents from the [Herdr](https://herdr.dev) TUI, herdr-app or herdr-core
 from your phone. Each Linux or macOS computer runs its own relay; the phone
 connects to them and merges every agent into one installable web app.
 
-**Current version:** [`0.28.0`](https://github.com/0cv/herdr-mobile-relay/releases/tag/v0.28.0) · [Changelog](CHANGELOG.md)
+**Current version:** [`0.29.0`](https://github.com/0cv/herdr-mobile-relay/releases/tag/v0.29.0) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > Native Windows is not supported. WSL2 may work but is not tested.
@@ -44,9 +44,11 @@ Choose a path:
 
 Each path then lists only its own actions; **b** goes back.
 
-On a computer that also runs herdr-app, the menu first asks whether the phone
-should control the Herdr TUI, herdr-app (core), or both, and shows each relay's
-status. [Core setup →](docs/herdr-core.md#with-the-setup-menu)
+On a computer that also runs herdr-app or Rex, the menu first asks which relay
+the phone should control (the Herdr TUI, herdr-app (core) or Rex) and shows
+each relay's status. Choose **Both** or **All three** to set up every detected
+relay over stable Cloudflare or Tailscale, with a separate QR for each. [Core setup →](docs/herdr-core.md#with-the-setup-menu) ·
+[Rex setup →](docs/rex.md)
 
 To reopen the main setup menu later:
 
@@ -100,10 +102,21 @@ Tested with herdr-core **0.1.18** and herdr-app **0.1.13** (also **0.1.12**).
 
 If you use the Herdr TUI, the setup menu above sets up the TUI relay, the core
 relay, or both, and each QR says which computer it adds. Without the TUI,
-download `install.sh` from this repository at tag `v0.28.0` and run
-`sh install.sh 0.28.0`; it downloads and verifies the release bundle and prints
+download `install.sh` from this repository at tag `v0.29.0` and run
+`sh install.sh 0.29.0`; it downloads and verifies the release bundle and prints
 the command that opens the same menu. Core pairs over Tailscale or Cloudflare;
 see the [core guide](docs/herdr-core.md).
+
+## Rex compatibility
+
+Monitor and answer agents running in Rex terminals from your phone. Pair the
+Rex relay over Tailscale or Cloudflare; it appears as `<hostname> (rex)` beside
+your other computers. See [Rex setup and supported agents](docs/rex.md).
+
+Core and Rex setup install Conversation hooks when the shared release is
+installed. Run `herdr-mobile-relay agent-hooks status` to check for stale hooks,
+or `herdr-mobile-relay agent-hooks install` from the installed release if setup
+could not install them.
 
 ## What you get
 

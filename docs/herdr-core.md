@@ -37,8 +37,22 @@ commands below.
 
 The phone hides actions that core does not support: agent identity renaming;
 tab creation and close; creating and closing workspaces, and worktrees; the Pi
-integration switch; phone-driven relay updates and app deploys. Core upgrades
-are manual.
+integration switch; and app deployment. Foreground (Quick Start) core relays
+must be updated manually.
+
+## Turn feedback on core
+
+- The phone hides **New result** when herdr-app has already seen the current
+  turn. The relay reads the shared `herdr.seen` label but never writes it. If
+  the label is missing or invalid, or the turn is missing, nothing changes.
+  You can still acknowledge a result on the phone.
+- While an agent is working, controllers can use **More → Stop turn**.
+  This interrupts whatever the agent is working on when the relay sends the
+  interrupt, without closing the pane. The phone reports if it stopped,
+  exited, kept working, or couldn't be confirmed.
+- After sending a prompt, the phone warns if core reports that the agent
+  didn't start working. If core can't tell, the phone uses its usual sent
+  message. Sending to a busy agent still works as before.
 
 ## Live questions on idle panes
 
@@ -48,23 +62,27 @@ the core relay's environment does not affect the TUI relay.
 
 ## Conversation on core
 
+Setup installs the Conversation hooks when the shared release is installed.
+Run `herdr-mobile-relay agent-hooks status` to check for stale hooks. If setup
+could not install them, run `herdr-mobile-relay agent-hooks install` from the
+installed release.
+
 | Agent | How its session is found | What the user does |
 | --- | --- | --- |
 | Pi | Pi bridge; used when no label session applies. | Install this release's bridge through the TUI relay, which owns the shared extension; reload Pi. |
-| Claude Code | `SessionStart` hook in `~/.claude/settings.json`. | Install hooks and restart. |
-| Codex | `SessionStart` hook in `~/.codex/hooks.json`, after the first prompt of each start or resume. | Install hooks, enable `[features] hooks = true` (also enabled by Herdr), and trust the hook in `/hooks`. Phone-started Codex needs nothing extra: the core relay adds `--no-daemon`. For desktop starts, use `codex --no-daemon`. |
-| Cursor | Flat `sessionStart` hook in `~/.cursor/hooks.json`. | Install hooks and restart cursor-agent. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
-| Omp | Extension in `~/.omp/agent/extensions/herdr-mobile-relay-session.ts` reports starts and switches. | Install hooks and restart. |
-| OpenCode | Plugin in `~/.config/opencode/herdr-mobile-relay-session/tui.js`, registered alongside Herdr's plugin in `cli.json`, follows the displayed session to its root parent. | Convert `cli.json` to strict JSON (no comments or trailing commas) before install or uninstall; install hooks and restart. |
-| Qoder | `SessionStart` hook in `~/.qoder/settings.json`; subagent events ignored. | Install hooks and restart qodercli. |
-| agy (Antigravity CLI) | Named `herdr-mobile-relay` hook in `~/.gemini/config/hooks.json` reads `conversationId`. | Install hooks, restart agy and start a new conversation; `SessionStart` fires for new conversations only. |
+| Claude Code | `SessionStart` hook in `~/.claude/settings.json`. | Restart Claude Code. |
+| Codex | `SessionStart` hook in `~/.codex/hooks.json`, after the first prompt of each start or resume. | Enable `[features] hooks = true` (also enabled by Herdr) and trust the hook in `/hooks`. Phone-started Codex needs nothing extra: the core relay adds `--no-daemon`. For desktop starts, use `codex --no-daemon`. |
+| Cursor | Flat `sessionStart` hook in `~/.cursor/hooks.json`. | Restart cursor-agent. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
+| Omp | Extension in `~/.omp/agent/extensions/herdr-mobile-relay-session.ts` reports starts and switches. | Restart Omp. |
+| OpenCode | Plugin in `~/.config/opencode/herdr-mobile-relay-session/tui.js`, registered alongside Herdr's plugin in `cli.json`, follows the displayed session to its root parent. | Convert `cli.json` to strict JSON (no comments or trailing commas) before installing or uninstalling hooks, then restart OpenCode. |
+| Qoder | `SessionStart` hook in `~/.qoder/settings.json`; subagent events ignored. | Restart qodercli. |
+| agy (Antigravity CLI) | Named `herdr-mobile-relay` hook in `~/.gemini/config/hooks.json` reads `conversationId`. | Restart agy and start a new conversation; `SessionStart` fires for new conversations only. |
 | Hermes | `runtime/active_sessions.json` under configured Hermes roots; exactly one CLI entry matching foreground PID and process creation time. | No hook. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
 | Grok | `~/.grok/active_sessions.json`; unique foreground PID and process start-time match (within 1 ms). | No hook for grok-build. |
 | Kimi | Native journals, working directory and foreground process, as on the TUI. | No hook for kimi-code; subscription errors cannot produce a conversation. |
 
-Run `herdr-mobile-relay agent-hooks install`, `status` or `uninstall` to manage
-the relay's hooks. Other hooks are preserved; missing config directories are
-skipped. Hooks do nothing outside core terminals: they use `HC_TERMINAL_ID`
+Run `herdr-mobile-relay agent-hooks uninstall` to remove the relay's hooks.
+Other hooks are preserved; missing config directories are skipped. Hooks do nothing outside core and [Rex](rex.md#conversation) terminals. In core terminals they use `HC_TERMINAL_ID`
 and `HC_TERMINAL_SOCKET`, verify foreground PID ancestry, and write
 `herdr-mobile-relay.session` and `herdr-mobile-relay.pid` together. Labels
 apply only while that PID stays foreground; missing, stale or ambiguous
@@ -92,7 +110,7 @@ Inside a core terminal, the identity is `HC_TERMINAL_ID` and
 `HC_TERMINAL_SOCKET`; whenever either is present, the Pi bridge uses those and
 never falls back to the `HERDR_*` values, so Pi registers only with the core relay.
 
-`HERDR_RELAY_BACKEND` defaults to `herdr`; its other value is `hc`. On core:
+`HERDR_RELAY_BACKEND` defaults to `herdr`; use `hc` for core or `rex` for [Rex](rex.md). On core:
 
 | Setting | Default |
 | --- | --- |
@@ -140,19 +158,19 @@ command (`install.sh` prints this command when it finishes):
 bash "${HERDR_RELEASE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay}/current/relay/plugin-setup-menu.sh"
 ```
 
-The menu shows the status of each relay it finds: **Herdr TUI relay** (the phone
-shows `<host>`) and **Herdr app relay** (the phone shows `<host> (core)`). When
-both exist it first asks what the phone should control:
+The menu shows the status of each relay it finds. If it detects more than
+one, it first asks what the phone should control:
 
 - **Herdr TUI**: the usual menu.
 - **Herdr app (core)**: Cloudflare (temporary tunnel, stable tunnel, change
   hostname, remove) and Tailscale on port 8444. No WebRTC and no app deployment.
-- **Both**: Cloudflare stable tunnel or Always on Tailscale, run for the TUI
-  relay and then for the core relay with one transport for both, each followed
-  by its own QR. Temporary tunnels run in the foreground, so they are not offered.
+- **Rex**: Cloudflare and Tailscale on port 8445. See the [Rex guide](rex.md).
+- **Both** (with the two relay names) or **All three**: set up stable Cloudflare
+  or Always on Tailscale for each relay in turn. Show QR and Show Full Status
+  also run for each relay. This menu does not offer temporary tunnels or WebRTC.
 
-Each QR says which computer it adds. Scan both in the same phone app. **b** goes
-back to the first question.
+Each QR says which computer it adds. Scan them in the same phone app. **b**
+goes back to the first question.
 
 ### With commands
 
@@ -243,6 +261,5 @@ agent hooks. Full TUI uninstall refuses while the core service remains installed
 remove core first.
 
 WebRTC gateway transport is refused on core, and the Herdr plugin's build and
-pane launchers are TUI-only. Phone-driven updates, app deployment and Pi
-integration management remain TUI-only. Updating the shared release changes what both services use on their
-next restart; reinstall/restart the core service manually after updating.
+pane launchers, app deployment and Pi integration management are TUI-only.
+Installed core services support [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).

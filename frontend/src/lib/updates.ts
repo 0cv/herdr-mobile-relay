@@ -1210,6 +1210,7 @@ export function safeUpdateAction(
   appDeploymentOwner: RelayRow | undefined,
   relayRows: RelayRow[],
   readOnlyRelayIds: Set<string>,
+  appHostingRelayId?: string,
 ): SafeUpdateAction | null {
   if (appUpdateChecking || appUpdate.state === 'failed') return null;
   const targetVersion = appUpdate.upstreamVersion;
@@ -1221,7 +1222,8 @@ export function safeUpdateAction(
       description: `Load the verified phone app v${appUpdate.deployedVersion}.`,
     };
   }
-  if (appUpdate.state === 'deployment-required') {
+  const deploymentRequired = appUpdate.state === 'deployment-required';
+  if (deploymentRequired && !appHostingRelayId) {
     const owner = appDeploymentOwner;
     if (!owner?.connection || !targetVersion) return null;
     if (owner.connection.releaseVersion === targetVersion
@@ -1250,6 +1252,7 @@ export function safeUpdateAction(
   }
   const installable = relayRows.filter(({ relay, connection }) => (
     !readOnlyRelayIds.has(relay.id)
+    && (!deploymentRequired || relay.id === appHostingRelayId)
     && connection?.status === 'connected'
     && connection.capabilities.includes('self_update')
     && !relayNeedsManualBootstrap(connection)

@@ -152,3 +152,8 @@ To reach agents in herdr-app as well as the TUI, follow the
 [second-relay setup](docs/herdr-core.md): use `HERDR_RELAY_BACKEND=hc make
 stable-setup`, or `HERDR_RELAY_BACKEND=hc bash relay/tailscale-setup.sh`, to
 install and pair a separate background service without changing the TUI relay.
+Core and [Rex](docs/rex.md) setup install Conversation hooks when the shared
+release is installed. Restart the affected agents, then use
+`herdr-mobile-relay agent-hooks status` to check for stale hooks. If setup
+could not install them, run `herdr-mobile-relay agent-hooks install` from the
+installed release.

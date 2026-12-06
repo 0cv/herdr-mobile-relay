@@ -291,6 +291,45 @@ prepare_install_roots() {
     write_install_sentinel "$cache_root" new
 }
 
+resolve_install_roots() {
+    case "${HERDR_RELAY_BACKEND:-herdr}" in
+        herdr) instance=herdr-mobile-relay ;;
+        hc|rex) instance="herdr-mobile-relay-$HERDR_RELAY_BACKEND" ;;
+        *) fatal "HERDR_RELAY_BACKEND must be herdr, hc or rex" ;;
+    esac
+    if [ -n "${HERDR_RELAY_ENV:-}" ]; then
+        config_root=$(dirname "$HERDR_RELAY_ENV")
+    elif [ "$instance" != herdr-mobile-relay ]; then
+        config_root="${XDG_CONFIG_HOME:-$HOME/.config}/$instance"
+    else
+        config_root=${HERDR_PLUGIN_CONFIG_DIR:-"${XDG_CONFIG_HOME:-$HOME/.config}/herdr-mobile-relay"}
+    fi
+    cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/$instance"
+}
+
+manifest_field() {
+    sed -n "s/^[[:space:]]*\"$2\":[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" | head -1
+}
+
+refuse_downgrade() {
+    [ "${ALLOW_DOWNGRADE:-}" != 1 ] || return 0
+    current="$release_root/current"
+    [ -e "$current" ] || [ -L "$current" ] || return 0
+    installed_version=$(manifest_field "$current/release-manifest.json" version 2>/dev/null)
+    printf '%s\n' "$installed_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
+        fatal "could not determine the current release version; set ALLOW_DOWNGRADE=1 to proceed"
+    if awk -v next_version="$version" -v current_version="$installed_version" 'BEGIN {
+        split(next_version, next_parts, ".")
+        split(current_version, current_parts, ".")
+        for (i = 1; i <= 3; i++)
+            if (next_parts[i] + 0 != current_parts[i] + 0)
+                exit !(next_parts[i] + 0 < current_parts[i] + 0)
+        exit 1
+    }'; then
+        fatal "refusing to downgrade from $installed_version to $version; set ALLOW_DOWNGRADE=1 to proceed"
+    fi
+}
+
 main() {
     command -v tar >/dev/null 2>&1 || fatal "tar is required"
     command -v awk >/dev/null 2>&1 || fatal "awk is required"
@@ -312,12 +351,8 @@ main() {
     tag="v$version"
     release_root=${INSTALL_ROOT:-"${XDG_DATA_HOME:-$HOME/.local/share}/herdr-mobile-relay"}
     shim_dir=${BIN_DIR:-"$HOME/.local/bin"}
-    if [ -n "${HERDR_RELAY_ENV:-}" ]; then
-        config_root=$(dirname "$HERDR_RELAY_ENV")
-    else
-        config_root=${HERDR_PLUGIN_CONFIG_DIR:-"${XDG_CONFIG_HOME:-$HOME/.config}/herdr-mobile-relay"}
-    fi
-    cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-mobile-relay"
+    resolve_install_roots
+    refuse_downgrade
 
     work_dir=$(mktemp -d "${TMPDIR:-/tmp}/herdr-install.XXXXXX")
     trap 'on_install_exit' EXIT
@@ -382,8 +417,8 @@ main() {
 
     "$stage/$BINARY" verify-release --target "$target" "$stage" >/dev/null ||
         fatal "offline release verification failed"
-    manifest_version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$stage/release-manifest.json" | head -1)
-    revision=$(sed -n 's/^[[:space:]]*"revision":[[:space:]]*"\([^"]*\)".*/\1/p' "$stage/release-manifest.json" | head -1)
+    manifest_version=$(manifest_field "$stage/release-manifest.json" version)
+    revision=$(manifest_field "$stage/release-manifest.json" revision)
     [ "$manifest_version" = "$version" ] || fatal "release manifest version mismatch"
     [ "$revision" = "$tag_revision" ] ||
         fatal "release manifest revision does not match tag commit"

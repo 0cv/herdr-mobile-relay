@@ -68,7 +68,7 @@ func TestMappingAndInventory(t *testing.T) {
 	if len(panes) != 5 {
 		t.Fatalf("panes: %+v", panes)
 	}
-	want := herdr.Pane{ID: "t1", TerminalID: "t1:10:1793827134400", WorkspaceID: "s", TabID: "tab", Name: "named", Agent: "custom", Status: "done", Cwd: "/start", ForegroundCwd: "/now", Revision: 17, StateChangeSeq: 9}
+	want := herdr.Pane{ID: "t1", TerminalID: "t1:10:1793827134400", WorkspaceID: "s", TabID: "tab", Name: "named", Agent: "custom", Status: "done", Cwd: "/start", ForegroundCwd: "/now", Revision: 17, StateChangeSeq: 9, TerminalTurn: new(int64(9))}
 	if !reflect.DeepEqual(panes[0], want) {
 		t.Fatalf("pane: %+v, want %+v", panes[0], want)
 	}
@@ -92,6 +92,28 @@ func TestMappingAndInventory(t *testing.T) {
 		if _, err := c.PaneGet(t.Context(), id); !herdr.IsPaneNotFound(err) {
 			t.Fatalf("%s: %v", id, err)
 		}
+	}
+}
+
+func TestDesktopSeenFromTerminalSample(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		turn   *int64
+		labels map[string]string
+		want   *int64
+	}{
+		{"seen below turn", new(int64(7)), map[string]string{"herdr.seen": "6"}, new(int64(6))},
+		{"missing label", new(int64(7)), nil, nil},
+		{"invalid label", new(int64(7)), map[string]string{"herdr.seen": "garbage"}, nil},
+		{"missing turn", nil, map[string]string{"herdr.seen": "7"}, new(int64(7))},
+		{"zero", new(int64(0)), map[string]string{"herdr.seen": "0"}, new(int64(0))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pane := New("").pane(terminal{PID: new(int), Turn: tc.turn, Labels: tc.labels})
+			if !reflect.DeepEqual(pane.DesktopSeen, tc.want) {
+				t.Fatalf("DesktopSeen = %#v, want %#v", pane.DesktopSeen, tc.want)
+			}
+		})
 	}
 }
 

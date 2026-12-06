@@ -308,6 +308,7 @@ func isolateLoadEnvironment(t *testing.T) {
 	t.Setenv("HC_SESSION", "")
 	t.Setenv("HC_SOCKET_PATH", "")
 	t.Setenv("HC_SOCKET", "")
+	t.Setenv("REX_SERVER", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("HERDR_RELAY_HOST", "127.0.0.1")

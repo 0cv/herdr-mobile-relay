@@ -32,7 +32,7 @@ type AgentState struct {
 	Name                         string                 `json:"name"`
 	Status                       string                 `json:"status"`
 	ScreenAttention              string                 `json:"screen_attention,omitempty"`
-	RawStatus                    string                 `json:"-"`
+	RawStatus                    string                 `json:"raw_status"`
 	ProbeEnabled                 bool                   `json:"-"`
 	ProbePending                 bool                   `json:"-"`
 	StrictAttention              bool                   `json:"-"`
@@ -68,6 +68,9 @@ type AgentState struct {
 	StateRevision                int64                  `json:"pane_revision,omitempty"`
 	ScrollMaxOffset              int                    `json:"-"`
 	ForegroundCwd                string                 `json:"-"`
+
+	terminalTurn *int64
+	desktopSeen  *int64
 }
 
 type paneRecord struct {
@@ -122,6 +125,8 @@ type State struct {
 	pendingEvents      map[string]pendingEvent
 	topologyRetries    uint64
 	customAnswers      map[string]map[string]string
+	product            string
+	startHint          string
 }
 
 type pendingEvent struct {
@@ -154,7 +159,18 @@ func NewState(logger *slog.Logger) *State {
 		logger:        logger,
 		triage:        make(map[string]triageRecord),
 		customAnswers: make(map[string]map[string]string),
+		product:       "Herdr",
+		startHint:     "Start it with `herdr`.",
 	}
+}
+
+// SetProduct names the program whose agents the relay reads, and how to start
+// it, for inventory errors shown on the phone.
+func (s *State) SetProduct(name, startHint string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.product = name
+	s.startHint = startHint
 }
 
 // RecordCustomAnswer remembers the free text typed for a question so review
@@ -244,11 +260,11 @@ func (s *State) MarkInventoryFailure(err error) {
 	if errors.Is(err, herdr.ErrServerNotRunning) ||
 		(errors.As(err, &cliErr) && cliErr.Code == "server_not_running") {
 		s.inventoryErrorCode = "server_not_running"
-		s.inventoryMessage = "Herdr is not running on this computer. Start it with `herdr`."
+		s.inventoryMessage = s.product + " is not running on this computer. " + s.startHint
 		return
 	}
 	s.inventoryErrorCode = "command_failed"
-	s.inventoryMessage = "Unable to read the current Herdr agent inventory."
+	s.inventoryMessage = "Unable to read the current " + s.product + " agent inventory."
 }
 
 func (s *State) MarkTopologyDegraded() {
@@ -324,6 +340,18 @@ func (s *State) PaneSessionCurrent(paneID string, generation int64) bool {
 func (s *State) BumpGeneration(paneID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.bumpGenerationLocked(paneID)
+}
+
+func (s *State) bumpCurrentGeneration(paneID string, generation int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.generation[paneID] == generation {
+		s.bumpGenerationLocked(paneID)
+	}
+}
+
+func (s *State) bumpGenerationLocked(paneID string) {
 	s.generation[paneID]++
 	rec := s.panes[paneID]
 	if rec != nil {
@@ -476,12 +504,31 @@ func (s *State) CommitTopology(
 	workspaces []herdr.Workspace,
 	baseRev int64,
 ) bool {
+	return s.commitTopology(agents, workspaces, baseRev, true)
+}
+
+// CommitEventInventory commits an event read that is as current as a poll, so
+// unlike CommitTopology it also applies the agents' statuses.
+func (s *State) CommitEventInventory(
+	agents []*AgentState,
+	workspaces []herdr.Workspace,
+	baseRev int64,
+) bool {
+	return s.commitTopology(agents, workspaces, baseRev, false)
+}
+
+func (s *State) commitTopology(
+	agents []*AgentState,
+	workspaces []herdr.Workspace,
+	baseRev int64,
+	topologyOnly bool,
+) bool {
 	s.mu.Lock()
 	workspaceChanged := s.commitWorkspacesLocked(workspaces)
 	if workspaceChanged {
 		s.topologyGen++
 	}
-	s.commitInventoryLocked(agents, baseRev, true)
+	s.commitInventoryLocked(agents, baseRev, topologyOnly)
 	s.mu.Unlock()
 	s.notifyInventory()
 	return workspaceChanged
@@ -544,6 +591,10 @@ func (s *State) commitInventoryLocked(agents []*AgentState, baseRev int64, topol
 		}
 		replaced := exists && paneSessionReplaced(existing, incoming)
 		sessionChanged := exists && existing.SessionID != incoming.SessionID
+		if exists && !sessionChanged && cp.TerminalID == existing.TerminalID && existing.desktopSeen != nil &&
+			(cp.desktopSeen == nil || *existing.desktopSeen > *cp.desktopSeen) {
+			cp.desktopSeen = existing.desktopSeen
+		}
 		if sessionChanged && !replaced {
 			rec.sessionDiscovery = nil
 			if existing.SessionID == "" && incoming.SessionID != "" && existing.TerminalID != "" && existing.TerminalID == incoming.TerminalID {
@@ -577,7 +628,7 @@ func (s *State) commitInventoryLocked(agents []*AgentState, baseRev int64, topol
 		} else {
 			s.applyTriageLocked(&cp)
 		}
-		if !exists && !replaced && !initialSnapshot && s.generation[incoming.PaneID] > 0 {
+		if rec == nil && !initialSnapshot && s.generation[incoming.PaneID] > 0 {
 			// Disappearance already ended the previous epoch. Reappearance must
 			// establish another one so work admitted during the absence cannot
 			// target the replacement session.
@@ -1099,6 +1150,10 @@ func (s *State) DisplayedStatus(paneID string) string {
 
 func (rec *paneRecord) displayedStatus() string {
 	status := rec.agent.Status
+	if seen, turn := rec.agent.desktopSeen, rec.agent.terminalTurn; seen != nil && turn != nil &&
+		(status == "idle" || doneStatuses[status]) && (*seen >= *turn || !rec.completion.unseenDone) {
+		return "idle"
+	}
 	if doneStatuses[status] && rec.completion.ackDone {
 		status = "idle"
 	}

@@ -18,7 +18,7 @@ case "$ACTION" in
         ;;
 esac
 
-[ "$ACTION" != install ] || require_core_relay_release || exit 1
+[ "$ACTION" != install ] || require_backend_release || exit 1
 
 case "$(uname -s)" in
     Darwin)

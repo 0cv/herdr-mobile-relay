@@ -107,6 +107,10 @@ tools. A badge on Settings, or on More when it contains Settings, marks an
 update notice. On other pages, use **Back** for the previous screen or
 **More** for another destination.
 
+On a core relay, controllers can choose **More → Stop turn** while an agent
+is working. This interrupts its current work without closing the pane and
+reports what happened. It is separate from **Manage agent → Stop Agent**.
+
 ## Settings
 
 **Search settings** at the top of the page filters the controls by their
@@ -386,7 +390,9 @@ the named agent’s place. The action is hidden during manual terminal input.
 
 **Resize Session** (in Settings, on by default, saved per device) lets
 a controller phone resize the shared terminal's width to fit itself while it has
-the pane open. A saved off choice stays off. Turn it off to avoid these costs:
+the pane open. On the Herdr TUI it only ever makes the pane smaller: a tablet
+or desktop browser wider than the pane shows it at its own width. A saved off
+choice stays off. Turn it off to avoid these costs:
 
 - **The laptop and SSH views of that pane look garbled until the phone lets
   go.** Herdr has no way to resize a pane for one viewer, so the relay resizes

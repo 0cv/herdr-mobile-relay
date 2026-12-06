@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { productName } from '$lib/wire-normalizers';
   import SettingsSearch from '$components/SettingsSearch.svelte';
   import { settingsUpdateLabel } from '$lib/update-reload';
   import { copyText } from '$lib/clipboard';
@@ -100,6 +101,7 @@
     MANAGED_UPDATE_COMMAND,
     ownerUpdateReady,
     relayNeedsManualBootstrap,
+    relayServesCurrentOrigin,
     relayUpdateMeta,
     relayUpdateRunning,
     queueUpdateProgressForReload,
@@ -213,6 +215,7 @@
     && connection.capabilities.includes('speech_voice_management')));
   const manualRow = $derived(relayRows.find(({ relay }) => relay.id === manualRelayId));
   const removalRow = $derived(relayRows.find(({ relay }) => relay.id === removalRelayId));
+  const appHostingRelayId = $derived($relays.find((relay) => relayServesCurrentOrigin(relay.url))?.id);
   const appDeploymentOwner = $derived(relayRows.find(({ relay, connection }) => (
     !isReadOnlyRelay(relay.id)
     && connection?.status === 'connected'
@@ -227,6 +230,7 @@
     appDeploymentOwner,
     relayRows,
     readOnlyRelayIds,
+    appHostingRelayId,
   ));
   const relayUpdateCount = $derived(relayRows.filter(
     ({ connection }) => connection?.update.state === 'available',
@@ -541,7 +545,6 @@
         {@const gateways = currentRelay.gatewayUrls || []}
         {@const connectionPath = relayPathLabel(connection, currentRelay)}
         {@const herdr = connection?.herdrStatus}
-        {@const herdrFeatureWarnings = herdrWarnings(herdr?.features)}
         <article class="relay-row">
           <StatusMark {...mark} label={inventoryPending ? undefined : `${relay.label} relay ${mark.label}`} />
           <div class="relay-info">
@@ -577,22 +580,27 @@
             {#if inventoryPending}
               <small class="warning" role="status">
                 {connection?.inventory.state === 'error'
-                  ? connection.inventory.message || 'Herdr agent inventory unavailable.'
-                  : 'Loading Herdr agent inventory…'}
+                  ? connection.inventory.message || `${productName(herdr)} agent inventory unavailable.`
+                  : `Loading ${productName(herdr)} agent inventory…`}
               </small>
             {/if}
             {#if version}<small class:warning={version.tone === 'warning'} title={version.title}>{version.label}</small>{/if}
-            <small>
-              <span>Herdr client: {herdr?.installed_client_version || 'unknown'}</span>
-              <span>
-                Herdr server: {herdr?.server_version || 'unavailable/unknown'}
-                {#if herdr?.server_protocol_known} · protocol {herdr.server_protocol}{/if}
-                {#if herdr?.endpoint_protocol_generation} · endpoint generation {herdr.endpoint_protocol_generation}{/if}
-              </span>
-            </small>
-            <small>Herdr 0.9.0 recommended.</small>
-            {#if herdrFeatureWarnings}
-              <small class="warning herdr-feature-warning" role="status">{herdrFeatureWarnings}</small>
+            {#if herdr?.product === 'rex'}
+              <small>Rex server: {herdr.server_version || 'unknown'}</small>
+            {:else}
+              {@const herdrFeatureWarnings = herdrWarnings(herdr?.features)}
+              <small>
+                <span>Herdr client: {herdr?.installed_client_version || 'unknown'}</span>
+                <span>
+                  Herdr server: {herdr?.server_version || 'unavailable/unknown'}
+                  {#if herdr?.server_protocol_known} · protocol {herdr.server_protocol}{/if}
+                  {#if herdr?.endpoint_protocol_generation} · endpoint generation {herdr.endpoint_protocol_generation}{/if}
+                </span>
+              </small>
+              <small>Herdr 0.9.0 recommended.</small>
+              {#if herdrFeatureWarnings}
+                <small class="warning herdr-feature-warning" role="status">{herdrFeatureWarnings}</small>
+              {/if}
             {/if}
             <small class:warning={update.warning} role="status">{update.label}</small>
             {#if update.detail}<small class:warning={update.warning} title={update.detail}>{update.detail}</small>{/if}
@@ -846,7 +854,7 @@
           <p class="warning" role="status">
             Version {appUpdateForLayout.upstreamVersion} is released, but this app origin still serves {appUpdateForLayout.deployedVersion}.
           </p>
-          {#if appDeploymentOwner}
+          {#if appDeploymentOwner && !appHostingRelayId}
             {#if appDeploymentOwner.connection && relayUpdateRunning(appDeploymentOwner.connection.update.state)}
               <p class="hint" role="status">Publishing v{appUpdateForLayout.upstreamVersion} and waiting for this app origin to update. This can take up to two minutes; the relay remains online.</p>
             {:else if ['scheduled', 'deploying'].includes(appDeploymentOwner.connection?.appDeploy.state || '')}
@@ -864,7 +872,7 @@
             {:else}
               <p class="hint">{appDeploymentOwner.relay.label} is authorized to deploy this app origin.</p>
             {/if}
-          {:else}
+          {:else if !appHostingRelayId}
             <p class="hint">This is a separately hosted app. Configure one relay as its deployment owner:</p>
             <pre class="update-command"><code>{APP_DEPLOY_SETUP_COMMAND}</code></pre>
           {/if}
@@ -903,7 +911,7 @@
         </Button>
       {/if}
     </div>
-    <p class="hint">Relay-hosted apps update with their relay. A separately hosted Pages app can be deployed only by its configured owner relay.</p>
+    <p class="hint">Relay-hosted apps update with their relay.</p>
   </Card>
 </main>
 

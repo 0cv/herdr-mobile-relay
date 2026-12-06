@@ -56,6 +56,8 @@ printf '%s\n' "$HERDR_MOBILE_RELAY_NO_AUTO_SETUP" > "$HERDR_TEST_ENV"
 
 func TestWorkerRunsPluginInstallAndPersistsSuccess(t *testing.T) {
 	jobPath, job := writeWorkerTestJob(t)
+	log := filepath.Join(t.TempDir(), "restarts")
+	t.Setenv("RESTART_LOG", log)
 	var calls []string
 	worker := Worker{
 		Prepare: func(_ context.Context, got Job) (stagedRelease, error) {
@@ -68,20 +70,34 @@ func TestWorkerRunsPluginInstallAndPersistsSuccess(t *testing.T) {
 		},
 		Install: func(_ context.Context, got Job) error {
 			calls = append(calls, "install:"+got.TargetRevision)
-			return nil
+			script := filepath.Join(job.ReleaseRoot, "current", restartScript)
+			if err := os.MkdirAll(filepath.Dir(script), 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(script, []byte(`printf '%s\n' "$@" > "$RESTART_LOG"
+exec sleep 60
+`), 0o700)
 		},
-		Verify: func(_ context.Context, healthURL string, manifest relayrelease.Manifest) error {
+		Verify: func(ctx context.Context, healthURL string, manifest relayrelease.Manifest) error {
 			calls = append(calls, "verify:"+manifest.Version)
 			if healthURL != job.HealthURL ||
 				manifest.Version != job.TargetVersion ||
 				manifest.Revision != job.TargetRevision {
 				t.Fatalf("verification request = %q, %#v", healthURL, manifest)
 			}
-			return nil
+			return ctx.Err()
 		},
 	}
-	if err := worker.Run(t.Context(), jobPath); err != nil {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := worker.Run(ctx, jobPath); err != nil {
 		t.Fatal(err)
+	}
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		t.Fatal("restart did not use up the worker deadline")
+	}
+	if got, err := os.ReadFile(log); err != nil || string(got) != "--except\nherdr\n" {
+		t.Fatalf("restart args = %q, err = %v", got, err)
 	}
 	if !reflect.DeepEqual(calls, []string{
 		"prepare:1.2.4",

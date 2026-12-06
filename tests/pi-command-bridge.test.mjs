@@ -250,6 +250,19 @@ test('selects complete terminal namespaces without mixing or falling back', () =
   const hc = { HC_TERMINAL_ID: 't4', HC_TERMINAL_SOCKET: '/core.sock' };
   const coreIdentity = { pane: 't4', socketPath: '/core.sock' };
   const tuiIdentity = { pane: 'pane', socketPath: '/herdr.sock' };
+  const rex = { REX_BLOCK: 'block:12345678-1234-abcd-abcd-123456789abc', REX_SERVER: 'unix:///tmp/Rex%20Server/s.sock' };
+  expect(bridgeIdentity(rex)).toEqual({ pane: rex.REX_BLOCK, socketPath: '/tmp/Rex Server/s.sock' });
+  expect(bridgeIdentity({ ...rex, REX_SERVER: 'unix:///tmp/link/../s.sock?q=1' })?.socketPath).toBe('/tmp/link/../s.sock');
+  expect(bridgeIdentity({ ...rex, ...herdr })).toEqual(tuiIdentity);
+  expect(bridgeIdentity({ ...rex, ...hc })).toEqual(coreIdentity);
+  expect(bridgeIdentity({ ...rex, HERDR_SOCKET_PATH: '/herdr.sock' })).toBeNull();
+  expect(bridgeIdentity({ ...rex, HC_TERMINAL_ID: 't4' })).toBeNull();
+  for (const REX_BLOCK of ['', 'block:../x', rex.REX_BLOCK.toUpperCase()]) {
+    expect(bridgeIdentity({ ...rex, REX_BLOCK })).toBeNull();
+  }
+  for (const REX_SERVER of ['', '/tmp/s.sock', 'https:///tmp/s.sock', 'unix://', 'unix:///%xz']) {
+    expect(bridgeIdentity({ ...rex, REX_SERVER })).toBeNull();
+  }
   expect(bridgeIdentity(hc)).toEqual(coreIdentity);
   expect(bridgeIdentity({ ...herdr, ...hc })).toEqual(coreIdentity);
   expect(bridgeIdentity({ ...herdr, HC_TERMINAL_ID: 't4' })).toBeNull();

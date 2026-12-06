@@ -11,17 +11,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/0cv/herdr-mobile-relay/internal/backend"
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
 )
 
 type Client struct {
+	backend.Refusals
 	socketPath string
 	mu         sync.Mutex
 	revisions  map[string]int
 }
 
 func New(socketPath string) *Client {
-	return &Client{socketPath: socketPath, revisions: make(map[string]int)}
+	return &Client{Refusals: "Not available on core", socketPath: socketPath, revisions: make(map[string]int)}
 }
 
 func (c *Client) call(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
