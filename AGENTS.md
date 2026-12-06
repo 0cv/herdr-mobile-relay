@@ -22,7 +22,7 @@ Read `README.md` and `QUICKSTART.md` before changing behavior. `docs/` holds the
 ## Generated files
 
 - `web/` is the committed release bundle. Never edit it by hand: `make web-release` bumps `frontend/build-versions.json`, builds the frontend and replaces `web/`. `frontend/dist` and `web/` must stay identical.
-- The initial payload has a 170 KiB gzip budget (`frontend/scripts/check-size.mjs`). Dependency upgrades alone can exceed it.
+- `frontend/scripts/check-size.mjs` enforces the initial payload's gzip budget. Raise it only by a measured amount, with a comment; dependency upgrades alone can exceed it.
 - Update `go.sum` with `go mod tidy`, not by hand.
 
 ## Code
