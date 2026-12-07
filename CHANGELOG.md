@@ -5,6 +5,15 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `herdr plugin install` no longer fails and rolls back when Herdr isn't
+  running. It now checks that the relay restarted on the new release, and the
+  relay connects once Herdr starts. Its rollback no longer reports a failure
+  for the same reason.
+- `herdr plugin install` also restarts installed core and Rex relays, which
+  kept running the previous release, as updating from the phone already did.
+
 ## [0.29.1] - 2026-12-07
 
 ### Fixed

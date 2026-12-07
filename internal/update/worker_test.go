@@ -75,7 +75,6 @@ func TestWorkerRunsPluginInstallAndPersistsSuccess(t *testing.T) {
 				return err
 			}
 			return os.WriteFile(script, []byte(`printf '%s\n' "$@" > "$RESTART_LOG"
-exec sleep 60
 `), 0o700)
 		},
 		Verify: func(ctx context.Context, healthURL string, manifest relayrelease.Manifest) error {
@@ -88,16 +87,12 @@ exec sleep 60
 			return ctx.Err()
 		},
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	if err := worker.Run(ctx, jobPath); err != nil {
+	if err := worker.Run(t.Context(), jobPath); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		t.Fatal("restart did not use up the worker deadline")
-	}
-	if got, err := os.ReadFile(log); err != nil || string(got) != "--except\nherdr\n" {
-		t.Fatalf("restart args = %q, err = %v", got, err)
+	// The plugin install restarts the core and Rex relays itself.
+	if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("worker restarted relay services after the plugin install: %v", err)
 	}
 	if !reflect.DeepEqual(calls, []string{
 		"prepare:1.2.4",
