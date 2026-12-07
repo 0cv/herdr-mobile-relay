@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/0cv/herdr-mobile-relay/internal/agentkind"
@@ -295,8 +296,12 @@ func (r *Reader) locateWithProject(agent string, project ProjectContext, session
 	}
 }
 
+// Claude Code and Qoder replace each UTF-16 unit, so an emoji becomes two dashes.
 func claudeProjectName(cwd string) string {
-	return claudeProjectNonAlphanumeric.ReplaceAllString(cwd, "-")
+	return claudeProjectNonAlphanumeric.ReplaceAllStringFunc(cwd, func(match string) string {
+		character, _ := utf8.DecodeRuneInString(match)
+		return strings.Repeat("-", utf16.RuneLen(character))
+	})
 }
 
 func safeSessionID(value string) bool {
