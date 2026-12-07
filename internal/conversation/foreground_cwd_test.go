@@ -103,6 +103,8 @@ func TestClaudeForegroundProjectEncodingsAndMarkers(t *testing.T) {
 		marker                                          bool
 	}{
 		{name: "preferred punctuation", paneCWD: "/work/pane", foregroundCWD: "/work/tree_with.dot and space", directory: "-work-tree-with-dot-and-space", answer: "preferred answer"},
+		{name: "emoji counts as two", paneCWD: "/work/pane", foregroundCWD: "/work/201_🤑biz", directory: "-work-201---biz", answer: "emoji answer"},
+		{name: "korean counts as one", paneCWD: "/work/pane", foregroundCWD: "/work/한글", directory: "-work---", answer: "korean answer"},
 		{name: "legacy punctuation", paneCWD: "/work/pane", foregroundCWD: "/legacy/tree_with.dot and space", directory: "-legacy-tree_with.dot and space", answer: "legacy answer"},
 		{name: "foreground cwd marker", paneCWD: "/work/pane", foregroundCWD: "/marker/tree_with.dot and space", directory: "marker-only", answer: "marker answer", marker: true},
 		{name: "pane cwd marker", paneCWD: "/pane/tree_with.dot and space", directory: "pane-marker", answer: "pane marker answer", marker: true},

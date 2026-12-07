@@ -5,6 +5,11 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Conversation no longer shows only your prompts, without Claude Code or Qoder
+  replies, when the agent's folder path contains an emoji.
+
 ## [0.29.0] - 2026-12-06
 
 ### Added
