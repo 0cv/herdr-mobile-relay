@@ -1150,6 +1150,24 @@ wait_for_relay_release_health() {
     wait_for_relay_health "$port" "$attempts" "$delay" "$expected_instance" "$expected_version" "$expected_revision" "$expected_web_hash"
 }
 
+# Unlike readiness, identity does not need Herdr, herdr-core or Rex to be running.
+# Empty expected values accept any reported value.
+wait_for_relay_identity() {
+    local binary="$1" port="$2" instance="$3" version="$4" revision="$5" web_hash="$6"
+    local health attempt
+
+    [ -n "$instance" ] || return 1
+    for ((attempt = 1; attempt <= 30; attempt++)); do
+        if health="$(curl -fsS --max-time 2 "http://127.0.0.1:$port/healthz" 2>/dev/null)" &&
+           printf '%s\n' "$health" | "$binary" verify-identity "$instance" "$version" "$revision" "$web_hash" 2>/dev/null; then
+            printf '%s\n' "$health"
+            return 0
+        fi
+        [ "$attempt" -eq 30 ] || sleep 1
+    done
+    return 1
+}
+
 report_inventory_failure() {
     local health
     echo "Herdr agent inventory is unavailable or the installed relay identity does not match." >&2
@@ -1159,9 +1177,13 @@ report_inventory_failure() {
     fi
 }
 
+# Pass "identity" to accept the public route while Herdr, herdr-core or Rex is stopped.
 verify_public_readiness() {
-    local env_file="$1" health="$2"
-    local config hostname public attempt binary
+    local env_file="$1" health="$2" check="${3:-readiness}"
+    local config hostname public attempt binary path=readyz
+    if [ "$check" = identity ]; then
+        path=healthz
+    fi
     [ "$(relay_transport "$env_file")" = cloudflare ] || return 0
     config="$(env_file_value "$env_file" CLOUDFLARED_CONFIG)"
     [ -n "$config" ] || return 0
@@ -1170,8 +1192,8 @@ verify_public_readiness() {
     valid_hostname "$hostname" || return 1
     binary="$(relay_binary)" || return 1
     for ((attempt = 1; attempt <= 15; attempt++)); do
-        if public="$(curl -fsS --proto '=https' --max-time 5 "https://$hostname/readyz" 2>/dev/null)" &&
-           printf '%s\n' "$public" | "$binary" verify-readiness \
+        if public="$(curl -fsS --proto '=https' --max-time 5 "https://$hostname/$path" 2>/dev/null)" &&
+           printf '%s\n' "$public" | "$binary" "verify-$check" \
                "$(json_string_field "$health" instance)" "$(json_string_field "$health" release_version)" \
                "$(json_string_field "$health" revision)" "$(json_string_field "$health" bundle_hash)"; then
             return 0

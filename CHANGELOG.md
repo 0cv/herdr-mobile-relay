@@ -5,6 +5,17 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-07
+
+### Fixed
+
+- `herdr plugin install` no longer fails and rolls back when Herdr isn't
+  running. It now checks that the relay restarted on the new release, and the
+  relay connects once Herdr starts. Its rollback no longer reports a failure
+  for the same reason.
+- `herdr plugin install` also restarts installed core and Rex relays, which
+  kept running the previous release, as updating from the phone already did.
+
 ## [0.29.1] - 2026-12-07
 
 ### Fixed
@@ -2215,7 +2226,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.1...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...HEAD
+[0.29.2]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.27.0...v0.28.0
