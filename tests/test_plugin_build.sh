@@ -25,6 +25,7 @@ REPO_RECORD="$WORK_DIR/installer-repository"
 FRESH_TOKEN_RECORD="$WORK_DIR/fresh-installer-token"
 FRESH_REPO_RECORD="$WORK_DIR/fresh-installer-repository"
 RESTART_LOG="$WORK_DIR/restarts"
+SIBLING_LOG="$WORK_DIR/sibling-restarts"
 SETUP_RECORD="$WORK_DIR/setup-invocations"
 mkdir -p "$OLD_RELEASE/relay" "$NEW_RELEASE/relay" "$SOURCE_CONFIG/device-auth" \
     "$SOURCE_CONFIG/push" "$SOURCE_CONFIG/cloudflared" \
@@ -64,7 +65,7 @@ printf '{\n  "version": "%s",\n  "revision": "new-revision",\n  "web_hash": "new
 cat > "$NEW_RELEASE/herdr-mobile-relay" <<'EOF'
 #!/bin/sh
 case "$1" in
-    verify-readiness) exec "$HERDR_TEST_RELAY_BIN" "$@" ;;
+    verify-identity) exec "$HERDR_TEST_RELAY_BIN" "$@" ;;
     verify-release) exit 0 ;;
     activate-release)
         root=$2
@@ -83,6 +84,9 @@ printf '#!/bin/sh\nexit 0\n' > "$OLD_RELEASE/relay/herdr-mobile-relay-service.sh
 printf '#!/bin/sh\nexit 0\n' > "$NEW_RELEASE/relay/herdr-mobile-relay-service.sh"
 chmod 700 "$OLD_RELEASE/relay/herdr-mobile-relay-service.sh" \
     "$NEW_RELEASE/relay/herdr-mobile-relay-service.sh"
+cat > "$NEW_RELEASE/relay/restart-services.sh" <<'EOF'
+printf '%s\n' "$*" >> "$SIBLING_LOG"
+EOF
 ln -s "releases/0.8.6-old" "$RELEASE_ROOT/current"
 
 cat > "$UNIT_FILE" <<EOF
@@ -124,9 +128,9 @@ case " $* " in
         printf 'restart\n' >> "$RESTART_LOG"
         if grep -Fx "ExecStart=$SOURCE_CONFIG/herdr-mobile-relay-service.sh" "$UNIT_FILE" 2>/dev/null >/dev/null ||
            [ "$(readlink -f "$RELEASE_ROOT/current" 2>/dev/null || true)" = "$OLD_RELEASE" ]; then
-            printf '{"status":"ready","inventory":{"state":"ready"},"instance":"source-instance","version":"0.8.6","protocol":3,"release_version":"0.8.6","revision":"old-revision","bundle_hash":"old-web"}\n' > "$HEALTH_FILE"
+            printf '{"status":"ok","readiness":"degraded","inventory":{"state":"error","error_code":"server_not_running"},"instance":"source-instance","version":"0.8.6","protocol":3,"release_version":"0.8.6","revision":"old-revision","bundle_hash":"old-web"}\n' > "$HEALTH_FILE"
         else
-            printf '{"status":"ready","inventory":{"state":"ready"},"instance":"source-instance","version":"%s","protocol":3,"release_version":"%s","revision":"%s","bundle_hash":"new-web"}\n' \
+            printf '{"status":"ok","readiness":"degraded","inventory":{"state":"error","error_code":"server_not_running"},"instance":"source-instance","version":"%s","protocol":3,"release_version":"%s","revision":"%s","bundle_hash":"new-web"}\n' \
                 "$TEST_VERSION" "$TEST_VERSION" "${REPLACEMENT_REVISION:-wrong-revision}" > "$HEALTH_FILE"
         fi
         exit 0
@@ -141,6 +145,8 @@ case "$*" in
         [ "${GH_API_PUBLIC:-}" = 1 ] || exit 22
         printf '{}\n'
         ;;
+    # Herdr is not running, so readiness answers 503 and only /healthz succeeds.
+    *"/readyz"*) exit 22 ;;
     *) cat "$HEALTH_FILE" ;;
 esac
 EOF
@@ -179,7 +185,7 @@ chmod 700 "$FAKE_BIN/gh"
 chmod 700 "$FAKE_BIN/systemctl" "$FAKE_BIN/curl" "$FAKE_BIN/herdr" \
     "$FAKE_BIN/sleep" "$FAKE_BIN/uname"
 
-export SOURCE_CONFIG TARGET_CONFIG UNIT_FILE HEALTH_FILE TEST_VERSION RESTART_LOG
+export SOURCE_CONFIG TARGET_CONFIG UNIT_FILE HEALTH_FILE TEST_VERSION RESTART_LOG SIBLING_LOG
 export SETUP_RECORD
 export RELEASE_ROOT OLD_RELEASE
 if HOME="$TEST_HOME" \
@@ -217,6 +223,8 @@ if grep -F 'persisted-private-token' "$WORK_DIR/output" >/dev/null; then
 fi
 diff -qr "$WORK_DIR/target-before" "$TARGET_CONFIG" >/dev/null
 grep -F "previous service recovered successfully" "$WORK_DIR/output" >/dev/null
+test ! -e "$SIBLING_LOG" ||
+    { echo "a rolled-back upgrade restarted the core and Rex relays" >&2; exit 1; }
 
 rm -f "$RESTART_LOG"
 if ! HOME="$TEST_HOME" \
@@ -255,6 +263,8 @@ grep -F "$TARGET_CONFIG/cloudflared/tunnel-credentials.json" \
 test ! -e "$SOURCE_CONFIG/.herdr-mobile-relay-installation"
 test ! -e "$REPO_DIR/relay/.herdr-mobile-relay-installation"
 test "$(cat "$RESTART_LOG")" = "restart"
+test "$(cat "$SIBLING_LOG")" = "--except herdr" ||
+    { echo "an upgrade did not restart the core and Rex relays" >&2; exit 1; }
 
 BROKEN_ROOT="$WORK_DIR/deleted-release"
 cat > "$UNIT_FILE" <<EOF
@@ -458,9 +468,9 @@ case "$1" in
     kickstart)
         if [ -f "$LD_PLIST" ] &&
            ! grep -F "$LD_ROOT/current/relay/herdr-mobile-relay-service.sh" "$LD_PLIST" >/dev/null; then
-            printf '{"status":"ready","inventory":{"state":"ready"},"instance":"source-instance","version":"0.8.6","protocol":3,"release_version":"0.8.6","revision":"old-revision","bundle_hash":"old-web"}\n' > "$HEALTH_FILE"
+            printf '{"status":"ok","readiness":"degraded","inventory":{"state":"error","error_code":"server_not_running"},"instance":"source-instance","version":"0.8.6","protocol":3,"release_version":"0.8.6","revision":"old-revision","bundle_hash":"old-web"}\n' > "$HEALTH_FILE"
         else
-            printf '{"status":"ready","inventory":{"state":"ready"},"instance":"source-instance","version":"%s","protocol":3,"release_version":"%s","revision":"%s","bundle_hash":"new-web"}\n' \
+            printf '{"status":"ok","readiness":"degraded","inventory":{"state":"error","error_code":"server_not_running"},"instance":"source-instance","version":"%s","protocol":3,"release_version":"%s","revision":"%s","bundle_hash":"new-web"}\n' \
                 "$TEST_VERSION" "$TEST_VERSION" "${REPLACEMENT_REVISION:-wrong-revision}" > "$HEALTH_FILE"
         fi
         ;;

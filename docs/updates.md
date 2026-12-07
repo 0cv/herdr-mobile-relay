@@ -10,7 +10,9 @@ The plugin installs a pre-built, checksum- and manifest-verified bundle for the
 exact version in `herdr-plugin.toml`. Updates atomically activate the
 executable, web app, and runtime wrappers, verify their exact version,
 revision, and web hash after restart, and roll back the complete release if
-verification fails.
+verification fails. That check does not need Herdr, herdr-core or Rex to be
+running. `herdr plugin install` then restarts active core and Rex relay
+services, which run from the same release.
 
 The standalone `install.sh` refuses to replace the current release with an
 older version. For an intentional downgrade, use `ALLOW_DOWNGRADE=1 sh

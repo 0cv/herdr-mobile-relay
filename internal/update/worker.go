@@ -166,7 +166,7 @@ func (w Worker) Run(ctx context.Context, jobPath string) error {
 	if job.NativeBackend != "" {
 		err = installNative(ctx, job, staged, verify)
 	} else {
-		err = restartAndVerify(ctx, filepath.Join(job.ReleaseRoot, "current"), job, staged.Manifest, verify, "--except", "herdr")
+		err = verify(context.WithoutCancel(ctx), job.HealthURL, staged.Manifest)
 	}
 	if err != nil {
 		return fail(job.StatePath, state, err)

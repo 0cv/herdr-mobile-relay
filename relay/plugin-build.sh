@@ -358,6 +358,7 @@ PREVIOUS_RELEASE=
 PREVIOUS_VERSION=
 PREVIOUS_REVISION=
 PREVIOUS_WEB_HASH=
+RELEASE_BINARY=
 current_was_present=false
 if [ -e "$INSTALL_ROOT/current" ] || [ -L "$INSTALL_ROOT/current" ]; then
     current_was_present=true
@@ -426,14 +427,10 @@ rollback_plugin_migration() {
     rollback_env="${SOURCE_ENV:-$ENV_FILE}"
     rollback_port="$(env_file_value "$rollback_env" HERDR_RELAY_PORT)"
     rollback_port="${rollback_port:-$RELAY_DEFAULT_PORT}"
-    if [ -n "$PREVIOUS_VERSION" ] && [ -n "$PREVIOUS_REVISION" ] && [ -n "$PREVIOUS_WEB_HASH" ]; then
-        wait_for_relay_release_health \
-            "$rollback_port" 30 1 \
-            "$PREVIOUS_VERSION" "$PREVIOUS_REVISION" "$PREVIOUS_WEB_HASH" "$(env_file_value "$rollback_env" HERDR_RELAY_INSTANCE_ID)" \
-            >/dev/null || return 1
-    else
-        wait_for_relay_health "$rollback_port" 30 1 "$(env_file_value "$rollback_env" HERDR_RELAY_INSTANCE_ID)" >/dev/null || return 1
-    fi
+    # The previous binary may predate verify-identity, so the new one checks it.
+    wait_for_relay_identity "$RELEASE_BINARY" "$rollback_port" \
+        "$(env_file_value "$rollback_env" HERDR_RELAY_INSTANCE_ID)" \
+        "$PREVIOUS_VERSION" "$PREVIOUS_REVISION" "$PREVIOUS_WEB_HASH" >/dev/null || return 1
     installed_relay_service_active || return 1
     echo "herdr-mobile-relay: previous service recovered successfully." >&2
 }
@@ -540,6 +537,7 @@ else
     sh "$INSTALLER" "$VERSION"
 fi
 "$INSTALL_ROOT/current/herdr-mobile-relay" verify-release "$INSTALL_ROOT/current" >/dev/null
+RELEASE_BINARY="$(CDPATH='' cd "$INSTALL_ROOT/current" && pwd -P)/herdr-mobile-relay"
 MANIFEST="$INSTALL_ROOT/current/release-manifest.json"
 REVISION=$(manifest_field "$MANIFEST" revision)
 WEB_HASH=$(manifest_field "$MANIFEST" web_hash)
@@ -605,12 +603,12 @@ if [ "$service_restarted" = true ]; then
     PORT="$(env_file_value "$TARGET_ENV" HERDR_RELAY_PORT)"
     PORT="${PORT:-$RELAY_DEFAULT_PORT}"
     echo "herdr-mobile-relay: verifying replacement service identity..." >&2
-    if ! HEALTH="$(wait_for_relay_release_health \
-        "$PORT" 30 1 "$VERSION" "$REVISION" "$WEB_HASH" "$(env_file_value "$TARGET_ENV" HERDR_RELAY_INSTANCE_ID)")"; then
+    if ! HEALTH="$(wait_for_relay_identity "$RELEASE_BINARY" "$PORT" \
+        "$(env_file_value "$TARGET_ENV" HERDR_RELAY_INSTANCE_ID)" "$VERSION" "$REVISION" "$WEB_HASH")"; then
         echo "herdr-mobile-relay: replacement service did not report the expected release identity" >&2
         exit 1
     fi
-    verify_public_readiness "$TARGET_ENV" "$HEALTH" || exit 1
+    verify_public_readiness "$TARGET_ENV" "$HEALTH" identity || exit 1
     installed_relay_service_active || {
         echo "herdr-mobile-relay: replacement service is not active" >&2
         exit 1
@@ -618,6 +616,10 @@ if [ "$service_restarted" = true ]; then
 fi
 
 rollback_armed=false
+
+# Core and Rex relays run from the same release folder, so restart them onto it too.
+bash "$INSTALL_ROOT/current/relay/restart-services.sh" --except herdr >&2 ||
+    echo "herdr-mobile-relay: could not restart the core and Rex relays; restart them to run $VERSION" >&2
 
 # Nobody sees this script's output, so an install that only prints "release is
 # ready" leaves a person with no idea what exists or what is still missing. The
