@@ -93,8 +93,12 @@ can reach the computer through the gateway - as any holder of a direct URL can
 reach a direct relay - but cannot re-arm or redeem the bootstrap. Each
 credential has a reader or controller role. The authoritative protocol catalog
 defaults mutations to controller-only; readers can inspect agents,
-conversations, workspaces, and device state but cannot send input, answer
-approvals, upload, or administer other devices. A reader may manage its own
+conversations, workspace file names, Git status, and device state but cannot
+read workspace file contents or Git diffs, send input, answer approvals,
+upload, or administer other devices. File contents stay controller-only
+because an agent working in the home folder can reach secrets such as the
+relay's own device credentials, which would let a reader sign in as a
+controller. A reader may manage its own
 push delivery and revoke its own credential. Only a controller may register
 the app origin used for notification links. Revocation closes the device's
 live clients, enrollment tickets, and push subscriptions.

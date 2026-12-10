@@ -11,11 +11,13 @@
     open = $bindable(false),
     agent,
     fileTarget,
+    readOnly = false,
     loadSyntax,
   }: {
     open?: boolean;
     agent: Agent | null;
     fileTarget: WorkspaceFileTarget | null;
+    readOnly?: boolean;
     loadSyntax: LoadSyntax;
   } = $props();
 
@@ -402,6 +404,8 @@
             {#each filteredEntries as entry (entry.path)}
               {#if entry.kind === 'directory'}
                 <div class="workspace-directory" style={`--path-depth: ${pathDepth(entry.path)}`} title={entry.path}>▸ {entry.name}</div>
+              {:else if readOnly}
+                <div class="workspace-entry" style={`--path-depth: ${pathDepth(entry.path)}`} title={entry.path}>{entry.name}</div>
               {:else}
                 <button class:active={selectedPath === entry.path && previewKind === 'file'} style={`--path-depth: ${pathDepth(entry.path)}`} type="button" title={entry.path} onclick={() => showPreview(entry.path, 'file')}>{entry.name}</button>
               {/if}
@@ -411,9 +415,13 @@
           {:else if git?.available}
             {#if git.truncated}<p class="workspace-notice">Changed-file list is truncated.</p>{/if}
             {#each filteredChanges as changed (changed.path)}
-              <button class:active={selectedPath === changed.path && previewKind === 'diff'} type="button" title={changed.path} onclick={() => showPreview(changed.path, 'diff')}>
-                <span>{changed.path}</span><em>{statusLabel(changed.status)}</em>
-              </button>
+              {#if readOnly}
+                <div class="workspace-entry" title={changed.path}><span>{changed.path}</span><em>{statusLabel(changed.status)}</em></div>
+              {:else}
+                <button class:active={selectedPath === changed.path && previewKind === 'diff'} type="button" title={changed.path} onclick={() => showPreview(changed.path, 'diff')}>
+                  <span>{changed.path}</span><em>{statusLabel(changed.status)}</em>
+                </button>
+              {/if}
             {:else}
               <p class="workspace-message">No matching changes.</p>
             {/each}
@@ -467,6 +475,8 @@
             {:else}
               <p class="workspace-message">No text diff for this file.</p>
             {/if}
+          {:else if readOnly}
+            <p class="workspace-message">Reader devices can see file names, not their contents.</p>
           {:else}
             <p class="workspace-message">Choose a {section === 'files' ? 'file' : 'change'} to preview it.</p>
           {/if}

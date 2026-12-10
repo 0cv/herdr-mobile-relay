@@ -1017,6 +1017,18 @@ test('opens a Conversation file link by touch and keyboard, without changing the
   await expect(preview).toContainText('Choose a file to preview it.');
 });
 
+test('leaves Conversation file paths as plain text for a reader', async ({ page }) => {
+  const capabilities = ['conversation_history', 'workspace_inspection'];
+  await connectFedora(page, { capabilities });
+  await saveDeviceCredential(page, { id: 'credential-reader', deviceId: 'device-reader', secret: 'R'.repeat(43), role: 'reader' });
+  await handshake(page, 0, { capabilities });
+  await setConversationFixture(page, { entries: [{ id: 'path-answer', role: 'assistant', text: 'Updated src/main.ts', timestamp: '' }], total: 1 });
+  await server(page, 0, { type: 'agents', agents: [{ ...composerTarget, status: 'idle', project: 'File links', agent: 'codex', cwd: '/work/mobile', conversation_history_available: true }] });
+  await page.getByRole('button', { name: 'Open File links on Fedora' }).click();
+  await expect(page.getByText('Updated src/main.ts', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'src/main.ts', exact: true })).toHaveCount(0);
+});
+
 test('closes a linked file preview without issuing new reads when the working directory changes', async ({ page }) => {
   const path = '/work/mobile/src/main.ts';
   let resume = () => {};

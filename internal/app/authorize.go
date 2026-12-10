@@ -37,6 +37,15 @@ func authorizeAuthenticatedIdentity(identity transport.AuthenticatedIdentity, au
 			return &apiErr
 		}
 	}
+	switch action.Operation {
+	case "workspace_file", "workspace_git_diff":
+		// File contents can hold secrets, such as the relay's own device credentials,
+		// so readers see workspace file names but never their contents.
+		if authenticated && identity.Role != string(protocol.RoleController) {
+			apiErr := protocol.NewApiError(protocol.ErrorReaderDenied, map[string]any{"operation": action.Operation})
+			return &apiErr
+		}
+	}
 	deviceBoundPush := false
 	switch action.Operation {
 	case "push_open_ref", "push_policy_get", "push_policy_set", "push_snooze", "push_subscribe",
