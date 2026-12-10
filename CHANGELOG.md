@@ -5,6 +5,8 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.29.3] - 2026-12-10
+
 ### Fixed
 
 - Reader devices can no longer open workspace files or Git diffs. When an agent
@@ -2234,7 +2236,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.3...HEAD
+[0.29.3]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...v0.29.3
 [0.29.2]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.28.0...v0.29.0
