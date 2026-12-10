@@ -161,18 +161,18 @@ func (s *Server) transitionBlocked(
 	}
 
 	eventID := agentState.BlockedEventID
-	command := agentState.Command
-	activityKind := "blocked"
-	if command == "" {
-		switch agentState.AttentionKind {
-		case question.AttentionQuestion:
-			command = "Agent needs an answer"
-		case question.AttentionUnknown:
-			command = "Agent needs inspection"
-		default:
-			command = "Agent needs approval"
-		}
+	label := "Agent needs approval"
+	switch agentState.AttentionKind {
+	case question.AttentionQuestion:
+		label = "Agent needs an answer"
+	case question.AttentionUnknown:
+		label = "Agent needs inspection"
 	}
+	command := agentState.Command
+	if command == "" {
+		command = label
+	}
+	activityKind := "blocked"
 	if agentState.AttentionKind == question.AttentionQuestion {
 		activityKind = "question"
 	}
@@ -180,6 +180,7 @@ func (s *Server) transitionBlocked(
 		Kind:           activityKind,
 		Status:         "attention",
 		Summary:        command,
+		StoredSummary:  label,
 		PaneID:         paneID,
 		ExpectedStatus: "blocked",
 		Revision:       agentState.StateRevision,
