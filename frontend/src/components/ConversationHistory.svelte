@@ -46,7 +46,7 @@
   }: { agent: Agent; readOnly?: boolean; frame?: TerminalFrame; responding?: Set<string>; onInitialPage?: (page: ConversationPage) => void; onSearchClose?: () => void; loadSyntax?: LoadSyntax } = $props();
 
   const connections = relayStore.connections;
-  const fileLinks = $derived(fileLinkContext(agent, $connections.get(agent.relay_id)));
+  const fileLinks = $derived(readOnly ? null : fileLinkContext(agent, $connections.get(agent.relay_id)));
   const paneConnectionStatus = $derived($connections.get(agent.relay_id)?.status);
   const paneStateIdentity = $derived(JSON.stringify(targetRefForAgent(agent)));
   $effect(() => {

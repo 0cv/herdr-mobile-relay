@@ -74,6 +74,79 @@ func TestPersistenceAcrossRestart(t *testing.T) {
 	}
 }
 
+func TestJournalFileHoldsNoAgentText(t *testing.T) {
+	dir := t.TempDir()
+	j, err := OpenJournal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	question := NewEntry("question", "attention", "Deploy the PRIVATE_QUESTION fix?", "p1", "pi", "proj", "")
+	question.StoredSummary = "Agent needs an answer"
+	question.Extract = "PRIVATE_PROMPT"
+	stale := NewEntry("working", "working", "pi started working", "p1", "pi", "proj", "")
+	reply := NewEntry("finished", "completed", "pi completed", "p1", "pi", "proj", "")
+	reply.Extract = "PRIVATE_REPLY"
+	for _, entry := range []Entry{question, stale, reply} {
+		if err := j.Append(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	recent := j.Recent(10)
+	if recent[0].Summary != question.Summary || recent[0].Extract != "PRIVATE_PROMPT" || recent[2].Extract != "PRIVATE_REPLY" {
+		t.Fatalf("in-memory entries lost their text: %+v", recent)
+	}
+	assertNoPrivateText := func() {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, "activity.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "PRIVATE_") {
+			t.Fatalf("journal file holds agent text: %s", data)
+		}
+	}
+	assertNoPrivateText()
+	if err := j.Discard(stale.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertNoPrivateText()
+
+	reopened, err := OpenJournal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recent = reopened.Recent(10)
+	if len(recent) != 2 || recent[0].Summary != "Agent needs an answer" || recent[0].Extract != "" ||
+		recent[1].Summary != "pi completed" || recent[1].Extract != "" {
+		t.Fatalf("reopened entries = %+v, want labels without text", recent)
+	}
+}
+
+func TestOpenRemovesTextFromJournalFile(t *testing.T) {
+	dir := t.TempDir()
+	entry := NewEntry("finished", "completed", "pi completed", "p1", "pi", "proj", "")
+	entry.Extract = "PRIVATE_REPLY"
+	line, err := encodeEntry(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "activity.jsonl")
+	if err := os.WriteFile(path, line, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenJournal(dir); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "PRIVATE_REPLY") || !strings.Contains(string(data), entry.ID) {
+		t.Fatalf("journal file = %s, want the entry without its text", data)
+	}
+}
+
 func TestClear(t *testing.T) {
 	dir := t.TempDir()
 	j, err := OpenJournal(dir)

@@ -246,7 +246,8 @@ func TestUnchangedPollPreservesBlockedTransitionSideEffects(t *testing.T) {
 	<-done
 
 	if entries := journal.Recent(10); len(entries) != 1 ||
-		entries[0].Kind != "blocked" || entries[0].Summary != "Approve deployment" {
+		entries[0].Kind != "blocked" || entries[0].Summary != "Approve deployment" ||
+		entries[0].StoredSummary != "Agent needs approval" {
 		t.Fatalf("blocked activity entries = %+v, want exactly one enriched entry", entries)
 	}
 	payloads := queuedPushes()

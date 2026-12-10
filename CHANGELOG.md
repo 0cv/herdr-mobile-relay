@@ -5,6 +5,27 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.29.3] - 2026-12-10
+
+### Changed
+
+- The relay no longer writes prompts, agent replies, questions or approval
+  commands to its activity file on disk, so private sessions such as
+  encrypted Pi transcripts don't leave a plaintext copy. Activity still shows
+  them while the relay runs. After a relay restart, a finished turn shows its
+  reply only if the relay can read the agent's own transcript. Prompts and
+  replies saved by earlier releases are removed from the file on the next
+  start; use **Activity → Delete all** to also remove the question and
+  approval text they saved.
+
+### Fixed
+
+- Reader devices can no longer open workspace files or Git diffs. When an agent
+  worked in your home folder, a reader could read the relay's paired-device
+  secrets and sign in as a controller. Readers still see file names and Git
+  status. If you paired a reader you don't fully trust, use **Reset All
+  Devices** on a controller and pair your phones again.
+
 ## [0.29.2] - 2026-12-07
 
 ### Fixed
@@ -2226,7 +2247,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.3...HEAD
+[0.29.3]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...v0.29.3
 [0.29.2]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.28.0...v0.29.0

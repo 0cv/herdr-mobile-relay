@@ -547,12 +547,18 @@ test('wraps wide terminal output for a paired reader credential', async ({ page 
   expect(geometry.rowHeight).toBeGreaterThan(geometry.lineHeight * 1.5);
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
 
-  await terminal.getByRole('button', { name: 'dist/generated.ts', exact: true }).tap();
+  await expect(terminal.getByText('See dist/generated.ts')).toBeVisible();
+  await expect(terminal.getByRole('button', { name: 'dist/generated.ts', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Inspect workspace' }).click();
   const dialog = page.getByRole('dialog', { name: 'Workspace', exact: true });
-  await expect(dialog.getByRole('textbox', { name: 'Contents of dist/generated.ts' })).toHaveAttribute('readonly', '');
+  await expect(dialog.getByRole('complementary', { name: 'Workspace files' }).getByText('main.ts', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('main', { name: 'Workspace preview' })).toContainText('Reader devices can see file names, not their contents.');
   await expect(dialog.getByRole('button')).toHaveCount(2);
-  await expect(dialog.getByRole('button', { name: 'Show file list' })).toBeVisible();
+  await dialog.getByRole('tab', { name: /^Changes/u }).click();
+  await expect(dialog.getByRole('complementary', { name: 'Changed files' }).getByText('README.md', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button')).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Close workspace inspector' }).click();
+  expect((await commands(page)).filter((command) => command.type === 'workspace_file' || command.type === 'workspace_git_diff')).toHaveLength(0);
   await expect(readOnlyFeedback).toBeVisible();
   for (const name of ['Send prompt', 'Attach']) await expect(reader.getByRole('button', { name, exact: true })).toBeDisabled();
   await expect(reader.getByRole('combobox', { name: 'Prompt' })).toBeDisabled();

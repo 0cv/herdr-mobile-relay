@@ -40,6 +40,15 @@ low-entropy secret cannot be recovered from the trail; it is likewise absent
 from the activity journal. The file is mode `0600` inside a mode `0700`
 directory and rotates at 5 MiB with three retained rotations.
 
+## Activity journal
+
+`<cache>/activity.jsonl` records what happened, when, and on which pane, agent
+and project, with a label the relay writes itself. Prompts, agent replies,
+questions, approval commands and terminal text stay in the relay's memory and
+are never written to disk, so they are gone after the relay restarts. A finished
+turn then shows its reply again only when the relay can read the agent's own
+transcript.
+
 ## End-to-end encryption
 
 When a relay key is configured, it seeds a one-use bootstrap invitation. The
@@ -84,8 +93,12 @@ can reach the computer through the gateway - as any holder of a direct URL can
 reach a direct relay - but cannot re-arm or redeem the bootstrap. Each
 credential has a reader or controller role. The authoritative protocol catalog
 defaults mutations to controller-only; readers can inspect agents,
-conversations, workspaces, and device state but cannot send input, answer
-approvals, upload, or administer other devices. A reader may manage its own
+conversations, workspace file names, Git status, and device state but cannot
+read workspace file contents or Git diffs, send input, answer approvals,
+upload, or administer other devices. File contents stay controller-only
+because an agent working in the home folder can reach secrets such as the
+relay's own device credentials, which would let a reader sign in as a
+controller. A reader may manage its own
 push delivery and revoke its own credential. Only a controller may register
 the app origin used for notification links. Revocation closes the device's
 live clients, enrollment tickets, and push subscriptions.

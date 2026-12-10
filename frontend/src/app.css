@@ -991,12 +991,12 @@ textarea { min-height: 6.5rem; resize: vertical; }
 .workspace-body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(9rem, 36%) minmax(0, 1fr); min-height: 0; }
 .workspace-body.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
 .workspace-body > aside { border-right: 1px solid var(--border); min-width: 0; overflow: auto; padding: .25rem; touch-action: pan-y; }
-.workspace-body > aside > button, .workspace-directory { align-items: center; background: transparent; border: 0; border-radius: .38rem; color: var(--foreground); display: flex; font-size: .7rem; min-height: 2rem; overflow: hidden; padding: .35rem .45rem .35rem calc(.45rem + var(--path-depth, 0) * .7rem); text-align: left; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+.workspace-body > aside > button, .workspace-directory, .workspace-entry { align-items: center; background: transparent; border: 0; border-radius: .38rem; color: var(--foreground); display: flex; font-size: .7rem; min-height: 2rem; overflow: hidden; padding: .35rem .45rem .35rem calc(.45rem + var(--path-depth, 0) * .7rem); text-align: left; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
 .workspace-directory { color: var(--muted); }
 .workspace-body > aside > button { cursor: pointer; }
 .workspace-body > aside > button:hover, .workspace-body > aside > button.active { background: var(--secondary); }
-.workspace-body > aside > button > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.workspace-body > aside > button > em { color: var(--muted); flex: 0 0 auto; font-size: .58rem; font-style: normal; margin-left: .4rem; }
+.workspace-body > aside > :is(button, .workspace-entry) > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.workspace-body > aside > :is(button, .workspace-entry) > em { color: var(--muted); flex: 0 0 auto; font-size: .58rem; font-style: normal; margin-left: .4rem; }
 .workspace-body > main { background: var(--terminal); color: var(--terminal-text); display: flex; flex-direction: column; min-width: 0; overflow: auto; }
 .workspace-code-preview { background: transparent; border: 0; box-sizing: border-box; color: inherit; flex: 1 1 auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .7rem; line-height: 1.5; margin: 0; min-height: 0; min-width: 100%; overflow: auto; padding: .8rem; resize: none; tab-size: 2; white-space: pre; width: 100%; }
 .workspace-file-text { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; position: relative; }

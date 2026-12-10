@@ -66,6 +66,35 @@ func TestReaderCannotAnswerAttention(t *testing.T) {
 	}
 }
 
+func TestReadersSeeWorkspaceNamesButNotFileContents(t *testing.T) {
+	reader := transport.AuthenticatedIdentity{Role: string(protocol.RoleReader)}
+	controller := transport.AuthenticatedIdentity{Role: string(protocol.RoleController)}
+	for operation, readerAllowed := range map[string]bool{
+		"workspace_tree":       true,
+		"workspace_git_status": true,
+		"workspace_file":       false,
+		"workspace_git_diff":   false,
+	} {
+		action, ok := protocol.ClassifyAction(operation)
+		if !ok {
+			t.Fatalf("missing action %q", operation)
+		}
+		err := authorizeAuthenticatedIdentity(reader, true, action, "")
+		if readerAllowed && err != nil {
+			t.Fatalf("reader %s denied: %#v", operation, err)
+		}
+		if !readerAllowed && (err == nil || err.Code != protocol.ErrorReaderDenied || err.Args["operation"] != operation) {
+			t.Fatalf("reader %s = %#v, want reader_denied", operation, err)
+		}
+		if err := authorizeAuthenticatedIdentity(controller, true, action, ""); err != nil {
+			t.Fatalf("controller %s denied: %#v", operation, err)
+		}
+		if err := authorizeAuthenticatedIdentity(transport.AuthenticatedIdentity{}, false, action, ""); err != nil {
+			t.Fatalf("local %s denied: %#v", operation, err)
+		}
+	}
+}
+
 func TestValidateExactPaneTargetBindsCurrentTerminalGenerationAndAgentSession(t *testing.T) {
 	server := testServer()
 	server.state.CommitInventory([]*coordinator.AgentState{{

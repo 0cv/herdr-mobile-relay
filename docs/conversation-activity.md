@@ -134,8 +134,8 @@ a reported ID; inferred browser, activity backfill and completion reads use that
 validated location, not an ID lookup. Activity and completion validate the captured
 pane/terminal/server/generation and selection before and after reading; failed or
 obsolete reads do not fall back to an archived duplicate ID. Historical Kimi
-activity without a current pane keeps its captured extract rather than re-resolving
-an ID of unknown origin. Each feed
+activity without a current pane keeps the extract captured while the relay runs
+rather than re-resolving an ID of unknown origin. Each feed
 freshness check (including the 250 ms tick and update delivery) revalidates it;
 snapshot and pagination reads check before and after reading too. A changed
 inferred ID or source location, archive, deletion or index tombstone closes the old subscription,

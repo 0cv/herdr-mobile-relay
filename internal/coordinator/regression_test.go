@@ -20,7 +20,8 @@ func TestTransitionActivityPreservesExtract(t *testing.T) {
 	state := NewState(testLogger())
 	state.CommitInventory([]*AgentState{{PaneID: "p1", Status: "working"}}, state.RevisionCounter())
 	state.CommitEvent("p1", "blocked", ts())
-	journal, err := activity.OpenJournal(filepath.Join(t.TempDir(), "cache"))
+	cache := filepath.Join(t.TempDir(), "cache")
+	journal, err := activity.OpenJournal(cache)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +34,7 @@ func TestTransitionActivityPreservesExtract(t *testing.T) {
 		Kind:           "blocked",
 		Status:         "attention",
 		Summary:        "git push",
+		StoredSummary:  "Agent needs approval",
 		PaneID:         "p1",
 		ExpectedStatus: "blocked",
 		Revision:       revision,
@@ -49,6 +51,13 @@ func TestTransitionActivityPreservesExtract(t *testing.T) {
 	if len(recent) != 1 || recent[0].Summary != "git push" ||
 		recent[0].Extract != "Allow command?\n$ git push" {
 		t.Fatalf("transition activity = %+v", recent)
+	}
+	reopened, err := activity.OpenJournal(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored := reopened.Recent(1); len(stored) != 1 || stored[0].Summary != "Agent needs approval" || stored[0].Extract != "" {
+		t.Fatalf("stored transition activity = %+v, want the label without agent text", stored)
 	}
 }
 
