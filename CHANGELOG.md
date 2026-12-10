@@ -5,6 +5,14 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Reader devices can no longer open workspace files or Git diffs. When an agent
+  worked in your home folder, a reader could read the relay's paired-device
+  secrets and sign in as a controller. Readers still see file names and Git
+  status. If you paired a reader you don't fully trust, use **Reset All
+  Devices** on a controller and pair your phones again.
+
 ## [0.29.2] - 2026-12-07
 
 ### Fixed

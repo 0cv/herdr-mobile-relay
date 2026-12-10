@@ -668,6 +668,6 @@
 <UpdateProgressDialog {readOnlyRelayIds} />
 <ManageDialog bind:open={manageOpen} agent={activeAgent} readOnly={activeReadOnly} />
 <GlobalJump bind:open={jumpOpen} agents={$agents} onselect={openAgent} />
-<WorkspaceInspector bind:open={workspaceOpen} agent={activeAgent} fileTarget={workspaceFileTarget} {loadSyntax} />
+<WorkspaceInspector bind:open={workspaceOpen} agent={activeAgent} fileTarget={workspaceFileTarget} readOnly={activeReadOnly} {loadSyntax} />
 <LockScreen />
 <Toast />

@@ -96,7 +96,8 @@ import { appScriptPattern, appStylePattern, releaseEntryPath } from './release-r
 // Raised by 356 B for core Stop turn and prompt feedback plus relay-hosted app
 // updates, with 32 B for build drift.
 // Raised by 37 B for keeping Resize Session within the pane's own size (issue #271).
-const limit = 177 * 1024 + 1133;
+// Raised by 159 B for the names-only workspace inspector on reader devices, with 32 B for build drift.
+const limit = 177 * 1024 + 1324;
 const root = resolve(process.argv[2] || 'dist');
 const assetNames = await readdir(join(root, 'assets'));
 const appScript = assetNames.find((name) => appScriptPattern.test(name));

@@ -146,7 +146,8 @@ data and scripted replies. No setup required.
   **Search settings** filters the Settings page by label.
 - Have the relay read responses aloud, even with the screen off.
 - Pair every phone as its own named device — controller or read-only reader —
-  each with its own notification rules, and revoke any of them.
+  each with its own notification rules, and revoke any of them. Readers see
+  workspace file names and Git status, not file contents or diffs.
 
 With Codex 0.160 or later, start Codex with `codex --no-daemon` in Herdr panes.
 Otherwise, Codex's shared background server runs Herdr's hooks outside the pane,

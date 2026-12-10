@@ -26,8 +26,9 @@ setup and want to know what every screen and control is for.
 - Configure durable notification categories, settle delay, cooldown, snooze,
   and a neutral delivery test separately for each paired relay and device.
 - Pair named controller or reader devices. Reader devices can inspect agents,
-  conversations, and workspaces; manage their own notifications; and revoke
-  themselves, but cannot control agents or administer other devices.
+  conversations, and workspace file names and Git status; manage their own
+  notifications; and revoke themselves, but cannot read file contents or diffs,
+  control agents, or administer other devices.
 - Optionally require device verification before the app connects at open, and
   again before the interface unlocks on resume. A resume keeps the existing
   encrypted session, so verifying is instant rather than a fresh connection;
@@ -329,6 +330,7 @@ relay advertises workspace inspection and the agent reports a working
 directory. The relay confines reads to that directory and refuses symlinks.
 The file list hides common generated directories and shows at most 4,000
 entries. Text previews are limited to 1 MiB and image previews to 5 MiB.
+Reader devices see the file list and Git status but cannot open files or diffs.
 
 When **Inspect Workspace** is available, paths in Terminal and Conversation
 become links if they have a directory part and a file extension. Bare names
@@ -337,8 +339,9 @@ working directory; absolute and `~/` paths only link inside it. Tap to open a
 read-only preview, scrolled to the referenced line for suffixes such as `:42`,
 `:42:7`, `:42-50`, `#L42`, or `#L42C7`. Links can open files hidden from the
 file list. If a file can't be opened, the preview names it and explains why.
-This works for readers and controllers on both Herdr TUI and herdr-core
-relays that offer workspace inspection, without a relay update.
+This works for controllers on both Herdr TUI and herdr-core relays that offer
+workspace inspection, without a relay update. Reader devices see these paths as
+plain text.
 
 Git inspection disables hooks, pagers, text conversion, external diffs, lazy
 fetches, and user/system Git configuration. Status is limited to 2,000 changed

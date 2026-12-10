@@ -105,7 +105,7 @@
   let lastPreserveLineEnds = false;
   let lastRenderColumnCap = 0;
   let lastFileLinks: FileLinkContext | null = null;
-  const fileLinks = $derived(fileLinkContext(agent, $connections.get(agent.relay_id)));
+  const fileLinks = $derived(readOnly ? null : fileLinkContext(agent, $connections.get(agent.relay_id)));
   let findOpen = $state(false);
   let find = $state<TerminalFind>();
   let sendingPrompt = $state(false);
