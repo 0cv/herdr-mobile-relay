@@ -52,6 +52,8 @@ type Entry struct {
 	Extract   string         `json:"extract,omitempty"`
 	Session   string         `json:"session,omitempty"`
 	Details   map[string]any `json:"details,omitempty"`
+	// StoredSummary replaces Summary on disk when Summary quotes the agent.
+	StoredSummary string `json:"-"`
 }
 
 var entryIDSequence atomic.Uint64
@@ -99,7 +101,6 @@ func (j *Journal) load() error {
 	scanner := bufio.NewScanner(io.LimitReader(file, maxBytes*4+1))
 	scanner.Buffer(make([]byte, 64*1024), maxBytes)
 	var entries []Entry
-	needsCompact := info.Size() > maxBytes
 	for scanner.Scan() {
 		line := scanner.Bytes()
 		if len(line) == 0 {
@@ -109,24 +110,21 @@ func (j *Journal) load() error {
 		if err := json.Unmarshal(line, &entry); err != nil {
 			continue
 		}
-		normalized := NormalizeEntry(entry)
-		if normalized.Extract != entry.Extract {
-			needsCompact = true
-		}
-		entries = append(entries, normalized)
+		entries = append(entries, NormalizeEntry(entry))
 	}
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("scan activity journal: %w", err)
 	}
-	retained, retainedBytes, err := retainWithinLimits(entries)
+	retained, _, err := retainWithinLimits(entries)
 	if err != nil {
 		return fmt.Errorf("normalize activity journal: %w", err)
 	}
-	if len(retained) != len(entries) || retainedBytes != info.Size() {
-		needsCompact = true
+	storedBytes, err := storedSize(retained)
+	if err != nil {
+		return fmt.Errorf("normalize activity journal: %w", err)
 	}
 	j.entries = retained
-	if needsCompact {
+	if len(retained) != len(entries) || storedBytes != info.Size() {
 		if err := j.compactLocked(); err != nil {
 			return fmt.Errorf("compact activity journal: %w", err)
 		}
@@ -153,6 +151,10 @@ func (j *Journal) Append(entry Entry) error {
 	if len(retained) != len(candidate) || retainedBytes > maxBytes || len(candidate) > maxItems {
 		return j.compactEntriesLocked(retained)
 	}
+	line, err := storedLine(entry)
+	if err != nil {
+		return err
+	}
 	file, err := os.OpenFile(j.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return fmt.Errorf("open activity journal: %w", err)
@@ -161,8 +163,8 @@ func (j *Journal) Append(entry Entry) error {
 		_ = file.Close()
 		return fmt.Errorf("protect activity journal: %w", err)
 	}
-	written, writeErr := file.Write(data)
-	if writeErr == nil && written != len(data) {
+	written, writeErr := file.Write(line)
+	if writeErr == nil && written != len(line) {
 		writeErr = io.ErrShortWrite
 	}
 	if writeErr == nil {
@@ -193,6 +195,27 @@ func encodeEntry(entry Entry) ([]byte, error) {
 		return nil, err
 	}
 	return append(data, '\n'), nil
+}
+
+// The file never holds agent or user text: it stays in memory until the relay stops.
+func storedLine(entry Entry) ([]byte, error) {
+	entry.Extract = ""
+	if entry.StoredSummary != "" {
+		entry.Summary = entry.StoredSummary
+	}
+	return encodeEntry(entry)
+}
+
+func storedSize(entries []Entry) (int64, error) {
+	var total int64
+	for _, entry := range entries {
+		line, err := storedLine(entry)
+		if err != nil {
+			return 0, err
+		}
+		total += int64(len(line))
+	}
+	return total, nil
 }
 
 func retainWithinLimits(entries []Entry) ([]Entry, int64, error) {
@@ -263,7 +286,7 @@ func (j *Journal) compactLocked() error {
 func (j *Journal) compactEntriesLocked(entries []Entry) error {
 	var data []byte
 	for _, entry := range entries {
-		line, err := encodeEntry(entry)
+		line, err := storedLine(entry)
 		if err != nil {
 			return err
 		}
