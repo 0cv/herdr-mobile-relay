@@ -40,6 +40,15 @@ low-entropy secret cannot be recovered from the trail; it is likewise absent
 from the activity journal. The file is mode `0600` inside a mode `0700`
 directory and rotates at 5 MiB with three retained rotations.
 
+## Activity journal
+
+`<cache>/activity.jsonl` records what happened, when, and on which pane, agent
+and project, with a label the relay writes itself. Prompts, agent replies,
+questions, approval commands and terminal text stay in the relay's memory and
+are never written to disk, so they are gone after the relay restarts. A finished
+turn then shows its reply again only when the relay can read the agent's own
+transcript.
+
 ## End-to-end encryption
 
 When a relay key is configured, it seeds a one-use bootstrap invitation. The

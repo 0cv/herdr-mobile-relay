@@ -7,6 +7,17 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [0.29.3] - 2026-12-10
 
+### Changed
+
+- The relay no longer writes prompts, agent replies, questions or approval
+  commands to its activity file on disk, so private sessions such as
+  encrypted Pi transcripts don't leave a plaintext copy. Activity still shows
+  them while the relay runs. After a relay restart, a finished turn shows its
+  reply only if the relay can read the agent's own transcript. Prompts and
+  replies saved by earlier releases are removed from the file on the next
+  start; use **Activity → Delete all** to also remove the question and
+  approval text they saved.
+
 ### Fixed
 
 - Reader devices can no longer open workspace files or Git diffs. When an agent

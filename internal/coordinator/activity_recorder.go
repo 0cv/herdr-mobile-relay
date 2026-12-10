@@ -55,6 +55,7 @@ type TransitionActivity struct {
 	Kind            string
 	Status          string
 	Summary         string
+	StoredSummary   string
 	PaneID          string
 	ExpectedStatus  string
 	Revision        int64
@@ -112,6 +113,7 @@ func (r *activityRecorder) recordTransition(transition TransitionActivity) bool 
 		entry.Timestamp = activity.MilliTimestamp(transitionAt)
 	}
 	entry.Extract = transition.Extract
+	entry.StoredSummary = transition.StoredSummary
 	entry = activity.NormalizeEntry(entry)
 	if err := r.journal.Append(entry); err != nil {
 		r.failures.Add(1)
