@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -772,3 +773,312 @@ func (r *Resolver) claudeRoots() []string { return agentroots.Claude(r.home) }
 func (r *Resolver) piRoots() []string { return agentroots.Pi(r.home) }
 
 func (r *Resolver) ompRoots() []string { return agentroots.OMP(r.home) }
+
+func appendTranscript(t testing.TB, path string, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func claudeTranscriptPath(home string) string {
+	return filepath.Join(home, ".claude", "projects", "-work", "s1.jsonl")
+}
+
+func claudeTitleAfterExpiry(r *Resolver) string {
+	expireTitleCache(r, "claude|/work||s1")
+	return r.SessionName("claude", "/work", "s1")
+}
+
+// titledTranscript puts a summary between two lines of 6000 filler bytes, away from the
+// first and last 4 KiB of the file.
+func titledTranscript(title string) string {
+	filler := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("x", 6000) + `"}}` + "\n"
+	return filler + `{"type":"summary","summary":"` + title + `"}` + "\n" + filler
+}
+
+func TestClaudeTitleAppendedAfterEarlierRead(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, `{"type":"user","message":{"role":"user","content":"hello"}}`+"\n"+
+		`{"type":"summary","summary":"First summary"}`+"\n")
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "First summary" {
+		t.Fatalf("first call = %q, want %q", got, "First summary")
+	}
+	appendTranscript(t, path, `{"type":"assistant","summary":"not a title record"}`+"\n"+
+		`{"type":"ai-title","aiTitle":"Generated title"}`+"\n")
+	if got := claudeTitleAfterExpiry(r); got != "Generated title" {
+		t.Fatalf("after append = %q, want %q", got, "Generated title")
+	}
+	appendTranscript(t, path, `{"type":"custom-title","customTitle":"Renamed"}`+"\n")
+	if got := claudeTitleAfterExpiry(r); got != "Renamed" {
+		t.Fatalf("after rename = %q, want the custom title %q", got, "Renamed")
+	}
+	appendTranscript(t, path, `{"type":"ai-title","aiTitle":"Later generated title"}`+"\n"+
+		`{"type":"summary","summary":"Later summary"}`+"\n")
+	if got := claudeTitleAfterExpiry(r); got != "Renamed" {
+		t.Fatalf("after later titles = %q, want the custom title %q", got, "Renamed")
+	}
+}
+
+func TestClaudeTitleRescansShrunkTranscript(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, `{"type":"user","message":{"role":"user","content":"`+strings.Repeat("x", 512)+`"}}`+"\n"+
+		`{"type":"custom-title","customTitle":"Old title"}`+"\n")
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Old title" {
+		t.Fatalf("first call = %q, want %q", got, "Old title")
+	}
+	if err := os.WriteFile(path, []byte(`{"type":"summary","summary":"New file"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeTitleAfterExpiry(r); got != "New file" {
+		t.Fatalf("after shrink = %q, want %q from a fresh scan", got, "New file")
+	}
+}
+
+func TestClaudeTitleRescansTranscriptRewrittenAtSameSize(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, titledTranscript("Old title"))
+	written := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, written, written); err != nil {
+		t.Fatal(err)
+	}
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Old title" {
+		t.Fatalf("first call = %q, want %q", got, "Old title")
+	}
+	if err := os.WriteFile(path, []byte(titledTranscript("New title")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, written.Add(time.Second), written.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeTitleAfterExpiry(r); got != "New title" {
+		t.Fatalf("after rewrite = %q, want %q", got, "New title")
+	}
+}
+
+func TestClaudeTitleRescansTranscriptRewrittenLonger(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, titledTranscript("Old title"))
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Old title" {
+		t.Fatalf("first call = %q, want %q", got, "Old title")
+	}
+	// The bytes sampled before the old offset change, the first 4 KiB do not,
+	// and the file grows.
+	rewritten := titledTranscript("New title")
+	filler := strings.LastIndex(rewritten, strings.Repeat("x", 6000))
+	rewritten = rewritten[:filler] + strings.Repeat("w", 6000) + rewritten[filler+6000:] +
+		`{"type":"user","message":{"role":"user","content":"more"}}` + "\n"
+	if err := os.WriteFile(path, []byte(rewritten), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeTitleAfterExpiry(r); got != "New title" {
+		t.Fatalf("after rewrite = %q, want %q", got, "New title")
+	}
+}
+
+func TestClaudeTitleRescansTranscriptShorterThanBefore(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, titledTranscript("Old title")+`{"type":"user","message"`)
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Old title" {
+		t.Fatalf("first call = %q, want %q", got, "Old title")
+	}
+	// The new file still reaches the old offset but ends before the old end.
+	if err := os.WriteFile(path, []byte(titledTranscript("New title")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeTitleAfterExpiry(r); got != "New title" {
+		t.Fatalf("after rewrite = %q, want %q", got, "New title")
+	}
+}
+
+func TestClaudeTitleDropsIdleScanStates(t *testing.T) {
+	home := t.TempDir()
+	appendTranscript(t, claudeTranscriptPath(home), `{"type":"summary","summary":"First"}`+"\n")
+	appendTranscript(t, filepath.Join(home, ".claude", "projects", "-other", "s2.jsonl"), `{"type":"summary","summary":"Second"}`+"\n")
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "First" {
+		t.Fatalf("first transcript = %q, want %q", got, "First")
+	}
+	r.mu.Lock()
+	for _, scan := range r.titleScans {
+		scan.used = time.Now().Add(-2 * titleScanIdle)
+	}
+	r.mu.Unlock()
+	if got := r.SessionName("claude", "/other", "s2"); got != "Second" {
+		t.Fatalf("second transcript = %q, want %q", got, "Second")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.titleScans) != 1 {
+		t.Fatalf("scan states = %d, want only the state of the second transcript", len(r.titleScans))
+	}
+}
+
+func TestClaudeTitleRescansReplacedTranscript(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, titledTranscript("Old title"))
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Old title" {
+		t.Fatalf("first call = %q, want %q", got, "Old title")
+	}
+	replacement := path + ".new"
+	appendTranscript(t, replacement, titledTranscript("New title")+`{"type":"user","message":{"role":"user","content":"more"}}`+"\n")
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeTitleAfterExpiry(r); got != "New title" {
+		t.Fatalf("after replacement = %q, want %q", got, "New title")
+	}
+}
+
+func TestClaudeTitleAfterOversizedLine(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, `{"type":"summary","summary":"Before"}`+"\n"+
+		`{"type":"custom-title","customTitle":"`+strings.Repeat("y", maxTitleLineBytes))
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Before" {
+		t.Fatalf("while the long line is written = %q, want %q", got, "Before")
+	}
+	// The rest of the long line is not read as a line of its own.
+	appendTranscript(t, path, `{"type":"custom-title","customTitle":"Inside the long line"}`+"\n"+
+		`{"type":"summary","summary":"After long line"}`+"\n")
+	if got := claudeTitleAfterExpiry(r); got != "After long line" {
+		t.Fatalf("after the long line = %q, want %q", got, "After long line")
+	}
+	if got := NewResolver(home).SessionName("claude", "/work", "s1"); got != "After long line" {
+		t.Fatalf("fresh scan = %q, want %q", got, "After long line")
+	}
+}
+
+func TestClaudeTitleIgnoresFinalLineAtSizeLimit(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	prefix := `{"type":"custom-title","customTitle":"`
+	appendTranscript(t, path, `{"type":"summary","summary":"Before"}`+"\n"+
+		prefix+strings.Repeat("y", maxTitleLineBytes-len(prefix)-2)+`"}`)
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Before" {
+		t.Fatalf("without the newline = %q, want %q", got, "Before")
+	}
+	appendTranscript(t, path, "\n")
+	if got := claudeTitleAfterExpiry(r); got != "Before" {
+		t.Fatalf("with the newline = %q, want %q", got, "Before")
+	}
+}
+
+func TestClaudeTitleOnFinalLineWithoutNewline(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, `{"type":"summary","summary":"First summary"}`+"\n"+
+		`{"type":"custom-title","customTitle":"Unterminated"}`)
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Unterminated" {
+		t.Fatalf("first call = %q, want %q", got, "Unterminated")
+	}
+	appendTranscript(t, path, "x\n")
+	if got := claudeTitleAfterExpiry(r); got != "First summary" {
+		t.Fatalf("after the line became invalid = %q, want %q", got, "First summary")
+	}
+	appendTranscript(t, path, `{"type":"custom-title",`)
+	if got := claudeTitleAfterExpiry(r); got != "First summary" {
+		t.Fatalf("with half a line = %q, want %q", got, "First summary")
+	}
+	appendTranscript(t, path, `"customTitle":"Finished"}`+"\n")
+	if got := claudeTitleAfterExpiry(r); got != "Finished" {
+		t.Fatalf("after the rest of the line = %q, want %q", got, "Finished")
+	}
+}
+
+func TestClaudeTitleWithEscapedType(t *testing.T) {
+	home := t.TempDir()
+	// The type is "summary" with its first letter written as a JSON escape.
+	appendTranscript(t, claudeTranscriptPath(home), `{"type":"\`+`u0073ummary","title":"Escaped"}`+"\n")
+
+	if got := NewResolver(home).SessionName("claude", "/work", "s1"); got != "Escaped" {
+		t.Fatalf("session name = %q, want %q", got, "Escaped")
+	}
+}
+
+func TestClaudeTitleRefreshesWhileTranscriptGrows(t *testing.T) {
+	home := t.TempDir()
+	path := claudeTranscriptPath(home)
+	appendTranscript(t, path, `{"type":"custom-title","customTitle":"Busy session"}`+"\n")
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	r := NewResolver(home)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range 200 {
+			if _, err := f.WriteString(`{"type":"assistant","message":{"role":"assistant","content":"step"}}` + "\n"); err != nil {
+				t.Errorf("append: %v", err)
+				return
+			}
+		}
+	})
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
+				if got := claudeTitleAfterExpiry(r); got != "Busy session" {
+					t.Errorf("refresh = %q, want %q", got, "Busy session")
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// A title refresh of an unchanged long transcript after the one-minute title
+// cache expires. The transcript location stays cached.
+func BenchmarkClaudeTitleRefreshOfLongTranscript(b *testing.B) {
+	home := b.TempDir()
+	path := claudeTranscriptPath(home)
+	line := `{"type":"assistant","message":{"role":"assistant","content":"` + strings.Repeat("z", 4096) + `"}}` + "\n"
+	appendTranscript(b, path, `{"type":"custom-title","customTitle":"Long session"}`+"\n"+strings.Repeat(line, 8192))
+
+	r := NewResolver(home)
+	if got := r.SessionName("claude", "/work", "s1"); got != "Long session" {
+		b.Fatalf("first call = %q, want %q", got, "Long session")
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if got := claudeTitleAfterExpiry(r); got != "Long session" {
+			b.Fatalf("refresh = %q, want %q", got, "Long session")
+		}
+	}
+}

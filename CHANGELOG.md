@@ -5,6 +5,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The relay no longer reads Claude Code and Qoder transcripts from their
+  start every minute to refresh session titles. With long sessions open, this
+  could keep most of a CPU core busy while no phone was connected. A title
+  after a line longer than 1 MiB is no longer missed.
+
 ## [0.29.3] - 2026-12-10
 
 ### Changed
