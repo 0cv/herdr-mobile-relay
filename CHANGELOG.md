@@ -7,6 +7,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The phone no longer shows an **App error** banner, such as "Relay
+  confirmation timed out", when the list of paired devices does not arrive
+  after the phone connects. Reading a long reply aloud no longer shows it
+  either when the next part fails after you stop the reading. If the next
+  part fails while the previous part plays, the reading stops with its usual
+  error when it gets there, and a reading that fails no longer leaves the
+  computer preparing a part that will never play.
 - The relay no longer reads Claude Code and Qoder transcripts from their
   start every minute to refresh session titles. With long sessions open, this
   could keep most of a CPU core busy while no phone was connected. A title
