@@ -849,12 +849,6 @@ func fileIdentity(info os.FileInfo) string {
 // modification time; unlike atime, it is not updated by a normal read. The
 // fallback keeps the check useful on platforms whose FileInfo does not expose
 // a change-time field.
-// FileChangeToken is fileChangeToken for packages that keep their own record
-// of a file.
-func FileChangeToken(info os.FileInfo) string {
-	return fileChangeToken(info)
-}
-
 func fileChangeToken(info os.FileInfo) string {
 	if info == nil {
 		return ""
@@ -914,6 +908,12 @@ func (stamp sourceStamp) compare(info os.FileInfo) sourceChange {
 		return sourceChanged
 	}
 	return sourceUnchanged
+}
+
+// FileUnchangedOrGrown reports whether after is still the file described by
+// before, possibly grown, by the same rules as history captures.
+func FileUnchangedOrGrown(before, after os.FileInfo) bool {
+	return stampOfInfo(before).compare(after) != sourceChanged
 }
 
 func (source fileSource) stamp() sourceStamp {

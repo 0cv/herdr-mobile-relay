@@ -39,7 +39,7 @@ func NewResolverWithReader(home string, reader *conversation.Reader) *Resolver {
 	if reader == nil {
 		reader = conversation.NewReader(home)
 	}
-	return &Resolver{cache: make(map[string]cacheEntry), home: home, reader: reader}
+	return &Resolver{cache: make(map[string]cacheEntry), titleScans: make(map[string]*titleScan), home: home, reader: reader}
 }
 
 func (r *Resolver) SessionName(agent, cwd, sessionID string) string {
@@ -185,24 +185,21 @@ func codexIndexThreadName(indexFile, sessionID string) string {
 
 var titleFields = []string{"customTitle", "aiTitle", "title", "summary", "text", "name", "value"}
 
-// titleRanks orders the title record types. The title is the latest title of
-// the highest rank.
+// The title is the latest title of the highest rank.
 var titleRanks = map[string]int{"summary": 1, "ai-title": 2, "custom-title": 3}
 
-// titleLineTokens select the lines that are decoded. A title record contains a
-// quoted title type, or a \u escape that can spell one.
+// Only lines with a quoted title type are decoded, or with \u, since a JSON
+// escape can also spell one.
 var titleLineTokens = [][]byte{[]byte(`"custom-title"`), []byte(`"ai-title"`), []byte(`"summary"`), []byte(`\u`)}
 
 const (
 	maxTitleLineBytes = 1024 * 1024
-	titleFingerprint  = 4096
-	// When the state of a new transcript is added, the states that no refresh
-	// used for titleScanIdle are dropped.
-	titleScanIdle = 10 * cacheTTL
+	titleSampleBytes  = 4096
+	titleScanIdle     = 10 * cacheTTL
 )
 
 // titleScan remembers how far a transcript was read and the title found so
-// far, so a refresh starts at the offset where the previous one stopped.
+// far, so a refresh only reads the lines added since.
 type titleScan struct {
 	used time.Time // guarded by Resolver.mu
 
@@ -219,9 +216,6 @@ type titleScan struct {
 func (r *Resolver) extractTitle(path string) string {
 	now := time.Now()
 	r.mu.Lock()
-	if r.titleScans == nil {
-		r.titleScans = make(map[string]*titleScan)
-	}
 	scan := r.titleScans[path]
 	if scan == nil {
 		for scanPath, idle := range r.titleScans {
@@ -242,24 +236,24 @@ func (s *titleScan) title(path string) string {
 	defer s.mu.Unlock()
 	f, err := os.Open(path)
 	if err != nil {
-		s.reset(nil)
+		s.reset()
 		return ""
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		s.reset(nil)
+		s.reset()
 		return ""
 	}
 	if !s.continues(f, info) {
-		s.reset(info)
+		s.reset()
 	}
 	s.info = info
 	if info.Size() <= s.offset {
 		return s.name
 	}
-	// A final line without its newline counts for this refresh only: the rest
-	// of the line can still change or invalidate it.
+	// A final line without its newline counts for this refresh only, as the
+	// rest of the line can still change it.
 	pendingName, pendingRank := s.readFrom(f)
 	if pendingRank > 0 && pendingRank >= s.rank {
 		return pendingName
@@ -267,8 +261,8 @@ func (s *titleScan) title(path string) string {
 	return s.name
 }
 
-func (s *titleScan) reset(info os.FileInfo) {
-	s.info = info
+func (s *titleScan) reset() {
+	s.info = nil
 	s.offset = 0
 	s.skipping = false
 	s.head = nil
@@ -277,26 +271,20 @@ func (s *titleScan) reset(info os.FileInfo) {
 	s.rank = 0
 }
 
-// continues reports whether the scan can resume at its offset: the file is
-// unchanged or grown, and the bytes at the start and just before the offset
-// are unchanged.
+// continues reports whether the scan can resume at its offset. A grown file
+// must also keep the bytes sampled at its start and just before the offset.
 func (s *titleScan) continues(f *os.File, info os.FileInfo) bool {
-	return s.unchangedOrGrown(info) && sameBytesAt(f, 0, s.head) && sameBytesAt(f, s.offset-int64(len(s.tail)), s.tail)
-}
-
-// unchangedOrGrown compares info with the file of the last refresh by the
-// rules of sourceStamp.compare in internal/conversation: the same file, not
-// smaller, and at the same size the same modification time and change token.
-func (s *titleScan) unchangedOrGrown(info os.FileInfo) bool {
-	switch {
-	case s.info == nil || !os.SameFile(s.info, info):
+	if !s.unchangedOrGrown(info) {
 		return false
-	case info.Size() < s.info.Size() || info.Size() < s.offset:
-		return false
-	case info.Size() > s.info.Size():
+	}
+	if info.Size() == s.info.Size() {
 		return true
 	}
-	return info.ModTime().Equal(s.info.ModTime()) && conversation.FileChangeToken(info) == conversation.FileChangeToken(s.info)
+	return sameBytesAt(f, 0, s.head) && sameBytesAt(f, s.offset-int64(len(s.tail)), s.tail)
+}
+
+func (s *titleScan) unchangedOrGrown(info os.FileInfo) bool {
+	return s.info != nil && info.Size() >= s.offset && conversation.FileUnchangedOrGrown(s.info, info)
 }
 
 func sameBytesAt(f *os.File, offset int64, want []byte) bool {
@@ -308,11 +296,8 @@ func sameBytesAt(f *os.File, offset int64, want []byte) bool {
 	return n == len(want) && (err == nil || errors.Is(err, io.EOF)) && bytes.Equal(got, want)
 }
 
-// readFrom reads the lines after the offset and advances the offset past each
-// line that ends in a newline. It returns the title of a final line without
-// its newline, which the next refresh reads again. A line longer than
-// maxTitleLineBytes is skipped; while it is still being written, the offset
-// moves past the part already read.
+// readFrom records the titles of the complete lines after the offset and
+// returns the title of a final line without its newline.
 func (s *titleScan) readFrom(f *os.File) (string, int) {
 	if _, err := f.Seek(s.offset, io.SeekStart); err != nil {
 		return "", 0
@@ -336,6 +321,7 @@ func (s *titleScan) readFrom(f *os.File) (string, int) {
 			if !skip && lineBytes < maxTitleLineBytes {
 				return titleOf(line)
 			}
+			// Skip the part of an oversized line that is already written.
 			s.offset += lineBytes
 			s.skipping = true
 			return "", 0
@@ -356,8 +342,6 @@ func (s *titleScan) record(line []byte) {
 	}
 }
 
-// titleOf returns the title of a title record and the rank of its type, or a
-// zero rank for any other line.
 func titleOf(line []byte) (string, int) {
 	if !slices.ContainsFunc(titleLineTokens, func(token []byte) bool { return bytes.Contains(line, token) }) {
 		return "", 0
@@ -379,12 +363,10 @@ func titleOf(line []byte) (string, int) {
 	return "", 0
 }
 
-// remember keeps up to titleFingerprint bytes from the start of the file and
-// from just before the offset, and the file information after the read. When
-// a sample read comes back short or fails, or the file changed during the
-// scan other than by growing, the next refresh starts from the beginning.
+// remember samples the file for the next refresh. A short sample or a change
+// during the scan other than growth makes the next refresh start over.
 func (s *titleScan) remember(f *os.File) {
-	length := min(s.offset, titleFingerprint)
+	length := min(s.offset, titleSampleBytes)
 	s.head = readBytesAt(f, 0, length)
 	s.tail = readBytesAt(f, s.offset-length, length)
 	info, err := f.Stat()
