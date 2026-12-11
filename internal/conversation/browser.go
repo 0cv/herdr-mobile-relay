@@ -910,6 +910,12 @@ func (stamp sourceStamp) compare(info os.FileInfo) sourceChange {
 	return sourceUnchanged
 }
 
+// FileUnchangedOrGrown reports whether after is still the file described by
+// before, possibly grown, by the same rules as history captures.
+func FileUnchangedOrGrown(before, after os.FileInfo) bool {
+	return stampOfInfo(before).compare(after) != sourceChanged
+}
+
 func (source fileSource) stamp() sourceStamp {
 	stamp := stampOfInfo(source.info)
 	stamp.size = source.end
