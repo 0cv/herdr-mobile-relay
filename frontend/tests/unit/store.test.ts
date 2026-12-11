@@ -321,6 +321,24 @@ describe('relay command store', () => {
     expect(settled).toHaveBeenCalledOnce();
   });
 
+  it('leaves no unhandled rejection when the device list after connect times out', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      vi.useFakeTimers();
+      const socket = connectRelay({ capabilities: ['device_management'] });
+      const relayId = get(relayStore.relayConfigs)[0].id;
+      expect(socket.messages().filter(value => value.type === 'device_list')).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(relayStore.connection(relayId)?.status).toBe('connected');
+      vi.useRealTimers();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('bounds conversation history payloads and requires a usable preparation cursor', async () => {
     const agent = preferenceAgent('fedora', 'w1:p1', 'terminal-w1:p1');
     const send = vi.spyOn(relayStore, 'sendToAgent').mockResolvedValue({
