@@ -5,6 +5,15 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The phone no longer shows an **App error** banner, such as "Relay
+  confirmation timed out", when the list of paired devices does not arrive
+  after the phone connects. Reading a long reply aloud no longer shows it
+  either when the next part fails after you stop the reading. If the next
+  part fails while the previous part plays, the reading stops with its usual
+  error when it gets there.
+
 ## [0.29.3] - 2026-12-10
 
 ### Changed

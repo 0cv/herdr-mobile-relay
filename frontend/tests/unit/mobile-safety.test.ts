@@ -265,6 +265,107 @@ describe('relay speech', () => {
     stop();
   });
 
+  // Every first request answers with audio; every second one, the prefetch,
+  // waits until the test fails it. A plain function, not vi.fn(): a spy
+  // attaches its own handlers to the promises it returns, which would hide a
+  // missing one.
+  function failingPrefetch() {
+    let sends = 0;
+    let fail: (error: Error) => void = () => {};
+    const send = () => {
+      sends++;
+      const request = sends % 2 === 1
+        ? Promise.resolve({ data: { audio: btoa('RIFF') } })
+        : new Promise<{ data?: Record<string, unknown> }>((_, reject) => { fail = reject; });
+      return Object.assign(request, { cancel: () => {} });
+    };
+    return { send, sends: () => sends, fail: (error: Error) => fail(error) };
+  }
+
+  function stubRelayAudio() {
+    const elements: Array<{ onended: (() => void) | null }> = [];
+    vi.stubGlobal('Audio', class {
+      src = '';
+      paused = true;
+      onended: (() => void) | null = null;
+      onpause: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      constructor() {
+        elements.push(this);
+      }
+
+      play() {
+        this.paused = false;
+        return Promise.resolve();
+      }
+
+      pause() {
+        this.paused = true;
+        this.onpause?.();
+      }
+    });
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = () => 'blob:fake';
+      static revokeObjectURL = vi.fn();
+    });
+    return elements;
+  }
+
+  const longReply = Array.from({ length: 12 }, () => 'The relay confirmed every change landed as expected.').join(' ');
+
+  it('reports a prefetch that fails during playback once playback reaches it', async () => {
+    const elements = stubRelayAudio();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const stop = initializeSpeech();
+    try {
+      setSpeechEnabled(true);
+      const prefetch = failingPrefetch();
+      const issues: string[] = [];
+      expect(speakViaRelay(longReply, prefetch.send, (message) => issues.push(message))).toBe(true);
+      await vi.waitFor(() => expect(prefetch.sends()).toBe(2));
+
+      prefetch.fail(new Error('Relay confirmation timed out'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(issues).toEqual([]);
+      expect(get(speechState)).toBe('speaking');
+
+      elements[0].onended?.();
+      await vi.waitFor(() => expect(issues).toEqual(['Relay confirmation timed out']));
+      expect(get(speechState)).toBe('error');
+    } finally {
+      stop();
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('ignores a prefetch that fails after a stop', async () => {
+    stubRelayAudio();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const stop = initializeSpeech();
+    try {
+      setSpeechEnabled(true);
+      const prefetch = failingPrefetch();
+      const issues: string[] = [];
+      expect(speakViaRelay(longReply, prefetch.send, (message) => issues.push(message))).toBe(true);
+      await vi.waitFor(() => expect(prefetch.sends()).toBe(2));
+
+      stopSpeech();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      prefetch.fail(new Error('Relay confirmation timed out'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(issues).toEqual([]);
+      expect(get(speechState)).toBe('idle');
+    } finally {
+      stop();
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('refuses to speak while the app is locked', () => {
     setSpeechEnabled(true);
     securityState.update((state) => ({ ...state, locked: true }));

@@ -321,6 +321,30 @@ describe('relay command store', () => {
     expect(settled).toHaveBeenCalledOnce();
   });
 
+  it('leaves no unhandled rejection when the device list after connect times out', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      vi.useFakeTimers();
+      const socket = connectRelay({ capabilities: ['device_management'] });
+      const relayId = get(relayStore.relayConfigs)[0].id;
+      const requests = socket.messages().filter(value => value.type === 'device_list');
+      expect(requests).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(relayStore.connection(relayId)?.status).toBe('connected');
+      // The request has expired, so a late answer changes nothing.
+      socket.message({ type: 'command_result', request_id: requests[0].request_id, ok: true, phase: 'completed', data: {
+        devices: [{ device_id: 'late', credential_id: 'late', name: 'Late', role: 'controller', paired_at: '2026-01-01T00:00:00Z' }],
+      } });
+      vi.useRealTimers();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(get(relayStore.devices).get(relayId)).toBeUndefined();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('bounds conversation history payloads and requires a usable preparation cursor', async () => {
     const agent = preferenceAgent('fedora', 'w1:p1', 'terminal-w1:p1');
     const send = vi.spyOn(relayStore, 'sendToAgent').mockResolvedValue({
