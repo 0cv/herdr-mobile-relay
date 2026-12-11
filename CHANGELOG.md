@@ -12,7 +12,8 @@ project follows [Semantic Versioning](https://semver.org/).
   after the phone connects. Reading a long reply aloud no longer shows it
   either when the next part fails after you stop the reading. If the next
   part fails while the previous part plays, the reading stops with its usual
-  error when it gets there.
+  error when it gets there, and a reading that fails no longer leaves the
+  computer preparing a part that will never play.
 
 ## [0.29.3] - 2026-12-10
 

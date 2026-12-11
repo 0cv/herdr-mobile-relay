@@ -75,6 +75,41 @@ describe('exact route identity', () => {
 });
 
 describe('relay speech', () => {
+  function stubRelayAudio() {
+    const elements: FakeMediaElement[] = [];
+    class FakeMediaElement {
+      src = '';
+      paused = true;
+      plays = 0;
+      onended: (() => void) | null = null;
+      onpause: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      constructor() {
+        elements.push(this);
+      }
+
+      play() {
+        this.paused = false;
+        this.plays++;
+        return Promise.resolve();
+      }
+
+      pause() {
+        this.paused = true;
+        this.onpause?.();
+      }
+    }
+    vi.stubGlobal('Audio', FakeMediaElement);
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = () => 'blob:fake';
+      static revokeObjectURL = vi.fn();
+    });
+    return elements;
+  }
+
+  const longReply = Array.from({ length: 12 }, () => 'The relay confirmed every change landed as expected.').join(' ');
+
   it('offers only the languages the app supports and remembers the choice', () => {
     setSpeechEnabled(true);
     expect(get(speechState)).toBe('idle');
@@ -141,37 +176,7 @@ describe('relay speech', () => {
   });
 
   it('streams relay-synthesized audio through one unlocked media element', async () => {
-    const elements: FakeMediaElement[] = [];
-    class FakeMediaElement {
-      src = '';
-      paused = true;
-      plays = 0;
-      onended: (() => void) | null = null;
-      onpause: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-
-      constructor() {
-        elements.push(this);
-      }
-
-      play() {
-        this.paused = false;
-        this.plays++;
-        return Promise.resolve();
-      }
-
-      pause() {
-        this.paused = true;
-        this.onpause?.();
-      }
-    }
-    vi.stubGlobal('Audio', FakeMediaElement);
-    let urls = 0;
-    vi.stubGlobal('URL', class extends URL {
-      static createObjectURL = () => `blob:fake-${++urls}`;
-      static revokeObjectURL = vi.fn();
-    });
-
+    const elements = stubRelayAudio();
     const stop = initializeSpeech();
     setSpeechEnabled(true);
     setSpeechLanguage('fr');
@@ -194,8 +199,7 @@ describe('relay speech', () => {
         { cancel },
       );
     });
-    const sentence = 'The relay confirmed every change landed as expected.';
-    expect(speakViaRelay(Array.from({ length: 12 }, () => sentence).join(' '), send)).toBe(true);
+    expect(speakViaRelay(longReply, send)).toBe(true);
     expect(get(speechState)).toBe('speaking');
 
     await vi.waitFor(() => expect(element.plays).toBe(2));
@@ -218,35 +222,8 @@ describe('relay speech', () => {
     stop();
   });
 
-  it('reports a relay that answers without audio and releases an abandoned tap', async () => {
-    const elements: FakeMediaElement[] = [];
-    class FakeMediaElement {
-      src = '';
-      paused = true;
-      onended: (() => void) | null = null;
-      onpause: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-
-      constructor() {
-        elements.push(this);
-      }
-
-      play() {
-        this.paused = false;
-        return Promise.resolve();
-      }
-
-      pause() {
-        this.paused = true;
-        this.onpause?.();
-      }
-    }
-    vi.stubGlobal('Audio', FakeMediaElement);
-    vi.stubGlobal('URL', class extends URL {
-      static createObjectURL = () => 'blob:fake';
-      static revokeObjectURL = vi.fn();
-    });
-
+  it('reports a relay that answers without audio, cancels the prefetch and releases an abandoned tap', async () => {
+    const elements = stubRelayAudio();
     const stop = initializeSpeech();
     setSpeechEnabled(true);
 
@@ -258,61 +235,31 @@ describe('relay speech', () => {
     expect(elements[0].paused).toBe(true);
 
     const issues: string[] = [];
-    expect(speakViaRelay('response', () => Promise.resolve({ data: {} }), (message) => issues.push(message))).toBe(true);
+    const cancel = vi.fn();
+    expect(speakViaRelay(longReply, () => Object.assign(Promise.resolve({ data: {} }), { cancel }), (message) => issues.push(message))).toBe(true);
     await vi.waitFor(() => expect(issues).toHaveLength(1));
     expect(issues[0]).toContain('no audio');
     expect(get(speechState)).toBe('error');
+    // The first part has answered, so only the prefetched next part is cancelled.
+    expect(cancel).toHaveBeenCalledOnce();
     stop();
   });
 
-  // Every first request answers with audio; every second one, the prefetch,
-  // waits until the test fails it. A plain function, not vi.fn(): a spy
-  // attaches its own handlers to the promises it returns, which would hide a
-  // missing one.
+  // The first request answers with audio; the next one, the prefetch, waits
+  // until the test fails it. A plain function, not vi.fn(): a spy attaches its
+  // own handlers to the promises it returns, which would hide a missing one.
   function failingPrefetch() {
     let sends = 0;
     let fail: (error: Error) => void = () => {};
     const send = () => {
       sends++;
-      const request = sends % 2 === 1
+      const request = sends === 1
         ? Promise.resolve({ data: { audio: btoa('RIFF') } })
         : new Promise<{ data?: Record<string, unknown> }>((_, reject) => { fail = reject; });
       return Object.assign(request, { cancel: () => {} });
     };
     return { send, sends: () => sends, fail: (error: Error) => fail(error) };
   }
-
-  function stubRelayAudio() {
-    const elements: Array<{ onended: (() => void) | null }> = [];
-    vi.stubGlobal('Audio', class {
-      src = '';
-      paused = true;
-      onended: (() => void) | null = null;
-      onpause: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-
-      constructor() {
-        elements.push(this);
-      }
-
-      play() {
-        this.paused = false;
-        return Promise.resolve();
-      }
-
-      pause() {
-        this.paused = true;
-        this.onpause?.();
-      }
-    });
-    vi.stubGlobal('URL', class extends URL {
-      static createObjectURL = () => 'blob:fake';
-      static revokeObjectURL = vi.fn();
-    });
-    return elements;
-  }
-
-  const longReply = Array.from({ length: 12 }, () => 'The relay confirmed every change landed as expected.').join(' ');
 
   it('reports a prefetch that fails during playback once playback reaches it', async () => {
     const elements = stubRelayAudio();

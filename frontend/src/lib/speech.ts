@@ -265,6 +265,7 @@ async function playRelayChunks(
     cancelRelaySynthesis = undefined;
   } catch (error) {
     if (generation !== speakGeneration) return;
+    cancelRelaySynthesis?.();
     cancelRelaySynthesis = undefined;
     speakGeneration++;
     speechState.set('error');

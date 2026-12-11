@@ -1155,8 +1155,6 @@ class RelayStore {
       this.sendRaw(relayId, { type: 'push_policy_get', protocol: RELAY_PROTOCOL_VERSION });
     }
     if (connection.capabilities.includes('device_management')) {
-      // A failed refresh leaves the device list as it was; it is not an app
-      // error.
       void this.refreshDevices(relayId).catch(() => {});
     }
   }
