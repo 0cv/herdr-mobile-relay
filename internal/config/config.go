@@ -156,7 +156,7 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
-// TUI reports the Herdr TUI relay, which alone manages app deploys.
+// TUI reports the Herdr TUI relay.
 func (c *Config) TUI() bool {
 	return c.Backend != "hc" && c.Backend != "rex"
 }
