@@ -652,7 +652,7 @@ test_deployment_teardown() {
     printf 'product=herdr-mobile-relay\nroot=%s\n' "${speech%/*}" > "${speech%/*}/.herdr-mobile-relay-installation"
     chmod 600 "$config/.herdr-mobile-relay-installation" "${speech%/*}/.herdr-mobile-relay-installation"
     printf 'voice\n' > "$speech/voice"
-    printf 'Rex service\n' > "$units/herdr-mobile-relay-rex.service"
+    printf 'Environment="HERDR_RELAY_ENV=%s/relay.env"\n' "$rex" > "$units/herdr-mobile-relay-rex.service"
     printf 'HERDR_RELAY_TOKEN=paired\n' > "$rex/relay.env"
     cp "$HERDR_RELAY_ENV" "$CASE_DIR/prior"
     printf 'HERDR_APP_DEPLOY_ORIGIN=https://app.example.test\nCLOUDFLARE_API_TOKEN=secret\nCLOUDFLARE_ACCOUNT_ID=account\n' > "$CASE_DIR/deploy"
@@ -677,7 +677,7 @@ test_deployment_teardown() {
     "$TEST_RELAY_DIR/uninstall.sh" <<< y > "$OUTPUT" 2>&1
     test ! -e "$config"
     cmp "$rex/relay.env" "$CASE_DIR/paired"
-    assert_contains "$units/herdr-mobile-relay-rex.service" 'Rex service'
+    assert_contains "$units/herdr-mobile-relay-rex.service" "$rex/relay.env"
     assert_contains "$speech/voice" voice
     pass "wizard teardown and TUI removal protect deployment, pairing and speech"
 }

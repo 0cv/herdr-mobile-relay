@@ -9,6 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TUI_ONLY=false
 FULL_UNINSTALL=false
 if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
+    guard_deployment_owner "$HERDR_RELAY_ENV"
     load_relay_env "$HERDR_RELAY_ENV"
 elif other_relay_installed; then
     TUI_ONLY=true
@@ -127,6 +128,58 @@ verify_removal_target() {
     return 0
 }
 
+sibling_config_dir() (
+    unset HERDR_RELAY_ENV HERDR_GATEWAY_URL
+    select_instance "$1" || exit 1
+    local service env_file
+    service="$(relay_service_file)"
+    [ -f "$service" ] || exit 0
+    env_file="$(installed_service_env_file)" || env_file=""
+    if [ -z "$env_file" ]; then
+        echo "Cannot determine the protected configuration path from $service." >&2
+        exit 1
+    fi
+    dirname "$env_file"
+)
+
+check_shared_paths() {
+    local backend sibling target protected root path
+    local targets=("$CONFIG_DIR")
+    local shared_cache="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-mobile-relay"
+    local keep=("$RELEASE_ROOT" "$shared_cache/speech")
+    if $TUI_ONLY; then
+        keep+=("$CACHE_DIR")
+        if [ -n "$MANUAL_TUNNEL" ]; then
+            keep+=("$MANUAL_TUNNEL")
+        fi
+        if [ -d "$CACHE_DIR" ] && [ ! -L "$CACHE_DIR" ]; then
+            targets+=("${TUI_CACHE_DIRS[@]}" "${TUI_CACHE_FILES[@]}")
+        fi
+    else
+        targets+=("$CACHE_DIR")
+    fi
+    for backend in herdr hc rex; do
+        [ "$backend" != "$HERDR_RELAY_BACKEND" ] || continue
+        sibling="$(sibling_config_dir "$backend")"
+        if [ -n "$sibling" ]; then
+            keep+=("$sibling")
+        fi
+    done
+    for target in "${targets[@]}"; do
+        [ -e "$target" ] || continue
+        root="$(canonicalize "$target")"
+        for protected in "${keep[@]}"; do
+            path="$(canonicalize "$protected")"
+            case "$path/" in
+                "$root/"*)
+                    echo "Refusing to remove $target: it contains protected path $protected." >&2
+                    return 1
+                    ;;
+            esac
+        done
+    done
+}
+
 preflight_removal_target() {
     local target="$1" label="$2"
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
@@ -202,7 +255,6 @@ if $TUI_ONLY; then
     ENV_FILE="$(resolve_tui_env)" || ENV_FILE=""
     CONFIG_DIR="$(dirname "$ENV_FILE")"
     if [ -z "$ENV_FILE" ] || [ ! -d "$CONFIG_DIR" ] ||
-        [ "$CONFIG_DIR" -ef "$CACHE_DIR" ] || [ "$CONFIG_DIR" -ef "$RELEASE_ROOT" ] ||
         ! verify_removal_target "$(canonicalize "$CONFIG_DIR")" config/state; then
         echo "Cannot verify the TUI config directory. Set HERDR_PLUGIN_CONFIG_DIR or HERDR_RELAY_ENV." >&2
         exit 1
@@ -217,7 +269,7 @@ if $TUI_ONLY; then
     action=""
     if [ -n "$(env_file_value "$ENV_FILE" HERDR_TAILSCALE_PORT)" ]; then
         action="Tailscale → Turn Always on Tailscale Off"
-    elif [ -e "$CONFIG_DIR/stable-setup.json" ] || [ -n "$(env_file_value "$ENV_FILE" CLOUDFLARED_CONFIG)" ]; then
+    elif [ -e "${HERDR_STABLE_STATE_FILE:-$CONFIG_DIR/stable-setup.json}" ]; then
         action="Cloudflare → Remove Stable Tunnel"
     fi
     if [ -n "$action" ]; then
@@ -225,6 +277,9 @@ if $TUI_ONLY; then
         printf 'After teardown, rerun uninstall with HERDR_RELAY_ENV=%q\n' "$ENV_FILE" >&2
         exit 1
     fi
+    MANUAL_TUNNEL="$(env_file_value "$ENV_FILE" CLOUDFLARED_CONFIG)"
+    TUI_CACHE_DIRS=("$CACHE_DIR"/{conversation-history,claude-history,uploads,audit})
+    TUI_CACHE_FILES=("$CACHE_DIR"/{triage-state.json,triage-state.json.tmp,activity.jsonl} "$CACHE_DIR"/.activity.jsonl.*.tmp)
 else
     CONFIG_DIR="$(resolve_config_dir)"
     ENV_FILE="${HERDR_RELAY_ENV:-$CONFIG_DIR/relay.env}"
@@ -234,10 +289,17 @@ else
     preflight_removal_target "$CONFIG_DIR" "config/state"
 fi
 preflight_removal_target "$CACHE_DIR" "cache"
+if ! $FULL_UNINSTALL && other_relay_installed; then
+    check_shared_paths
+fi
 
 if $TUI_ONLY; then
     echo "Remove only the Herdr TUI relay"
     echo "Keep the shared release, CLI, agent hooks, Pi extension, speech files and other relays and pairings."
+    if [ -n "$MANUAL_TUNNEL" ]; then
+        echo "The tunnel configured outside setup stays in your Cloudflare account."
+        echo "Removing the service stops cloudflared but leaves the tunnel and its config untouched: $MANUAL_TUNNEL"
+    fi
 else
     echo "Herdr Mobile Relay — full uninstall"
 fi
@@ -341,8 +403,8 @@ safe_remove_dir "$CONFIG_DIR" "config/state"
 if $TUI_ONLY; then
     if [ -d "$CACHE_DIR" ] && [ ! -L "$CACHE_DIR" ]; then
         verify_removal_target "$(canonicalize "$CACHE_DIR")" cache
-        rm -rf "$CACHE_DIR"/{conversation-history,claude-history,uploads,audit}
-        rm -f "$CACHE_DIR"/{triage-state.json,triage-state.json.tmp,activity.jsonl} "$CACHE_DIR"/.activity.jsonl.*.tmp
+        rm -rf "${TUI_CACHE_DIRS[@]}"
+        rm -f "${TUI_CACHE_FILES[@]}"
     fi
     echo "Herdr TUI relay removed. Other relays were kept."
 else
