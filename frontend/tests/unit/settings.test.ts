@@ -3,6 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsView from '$components/SettingsView.svelte';
+import UpdateProgressDialog from '$components/UpdateProgressDialog.svelte';
+import { readAppOwner, saveAppOwner } from '$lib/preferences';
 import {
   APP_ASSET_VERSION,
   APP_VERSION,
@@ -15,7 +17,8 @@ import { currentView, navigate } from '$lib/router';
 import { relayStore } from '$lib/store';
 import type { RelayTransport, TransportHandlers, TransportStatus, TransportStatusDetail } from '$lib/transports';
 import type { RelayConfig } from '$lib/types';
-import { appUpdateStatus, clearUpdateProgress } from '$lib/updates';
+import { appUpdateStatus, beginUpdateProgress, clearUpdateProgress, SETUP_MENU_COMMAND } from '$lib/updates';
+import { MANAGED_UPDATE_COMMAND, standaloneUpdateCommand } from '$lib/manual-update';
 import { guardReload } from '$lib/reload-guard';
 import { defaultAgentView, paneAgentViewOverrides, readTerminalResizeSession, setTerminalResizeSession } from '$lib/preferences';
 import { MockWebSocket, connectRelay } from '../support/relay';
@@ -106,6 +109,8 @@ describe('settings relay status', () => {
   });
 
   afterEach(() => {
+    saveAppOwner(null);
+    clearUpdateProgress();
     transportHijack.current = null;
     relayStore.destroy();
     setTerminalResizeSession(false);
@@ -421,8 +426,113 @@ describe('settings relay status', () => {
     expect(await screen.findByText('Gateway: 0.17.0 · Latest: 0.17.0')).toBeInTheDocument();
   });
 
-  it('shows the complete one-time update command for an older relay', async () => {
+  const ownerReport = { configured: true, origin: location.origin };
+  const ownerConfig = { capabilities: ['app_deploy'], app_deploy: ownerReport };
+
+  function appBehind() {
+    appUpdateStatus.update((status) => ({ ...status, state: 'deployment-required', upstreamVersion: '9.0.0' }));
+  }
+
+  it('tracks explicit owner reports outside Settings across missing snapshots and replacement', () => {
+    const first = connectRelay(ownerConfig);
+    const { id } = get(relayStore.relayConfigs)[0];
+    expect(readAppOwner()).toEqual({ id, label: 'Fedora' });
+    first.message({ type: 'push_config', capabilities: ['app_deploy'] });
+    first.message({ type: 'app_deploy_status' });
+    expect(readAppOwner()?.id).toBe(id);
+    relayStore.addRelay({ label: 'Rex', url: 'ws://127.0.0.1:8872', token: '' });
+    const second = connectRelay({ capabilities: ['app_deploy'] });
+    second.message({ type: 'app_deploy_status', app_deploy: ownerReport });
+    const negative = { type: 'app_deploy_status', app_deploy: { configured: false, origin: '' } };
+    first.message(negative);
+    expect(readAppOwner()?.label).toBe('Rex');
+    second.message({ type: 'app_deploy_status', app_deploy: { configured: false, origin: 'https://other.example' } });
+    expect(readAppOwner()).toBeNull();
+    second.message({ type: 'app_deploy_status', app_deploy: ownerReport });
+    second.message(negative);
+    expect(readAppOwner()).toBeNull();
+  });
+
+  it('clears the hint when the remembered owner is configured for another origin', () => {
+    const socket = connectRelay(ownerConfig);
+    expect(readAppOwner()?.label).toBe('Fedora');
+    socket.message({ type: 'app_deploy_status', app_deploy: { configured: true, origin: 'https://other.example' } });
+    expect(readAppOwner()).toBeNull();
+  });
+
+  it('names the disconnected publisher without authorizing deployment', async () => {
+    connectRelay(ownerConfig);
+    relayStore.disconnectRelay(get(relayStore.relayConfigs)[0].id);
+    appBehind();
+    render(SettingsView);
+    expect(await screen.findByText("Fedora publishes this app but isn't connected.")).toBeVisible();
+    expect(screen.getByText(SETUP_MENU_COMMAND)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Update Herdr' })).toBeDisabled();
+  });
+
+  it('shows the current publisher and explains reader access when behind', async () => {
+    connectRelay(ownerConfig);
+    render(SettingsView, { readOnlyRelayIds: new Set([get(relayStore.relayConfigs)[0].id]) });
+    expect(await screen.findByText('Fedora publishes this app.')).toBeVisible();
+    appBehind();
+    expect(await screen.findByText(/Fedora publishes this app.*controller is required/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Update Herdr' })).toBeDisabled();
+  });
+
+  it('shows setup for an unknown owner and a live configuration problem instead of offline help', async () => {
+    appBehind();
+    render(SettingsView);
+    expect(screen.getByText('No connected relay can publish this app.')).toBeVisible();
+    expect(screen.getByText(/Cloudflare → Configure App Deployment/)).toBeVisible();
+    expect(screen.getByText(/herdr plugin action invoke configure-app-deploy/)).toBeVisible();
+    const socket = connectRelay(ownerConfig);
+    socket.message({ type: 'app_deploy_status', app_deploy: { ...ownerReport, configured: false, reason: 'Missing token' } });
+    expect(await screen.findByText('Fedora: Missing token')).toBeVisible();
+    expect(readAppOwner()?.label).toBe('Fedora');
+    expect(screen.getByRole('button', { name: 'Update Herdr' })).toBeDisabled();
+  });
+
+  it.each(['', '1.2', 'v1.2.3', '01.2.3', '1.2.3-beta', '1.2.3; echo bad', '1.2.3\n'])('rejects installer version %j', (version) => {
+    expect(standaloneUpdateCommand(version)).toBe('');
+  });
+
+  it.each(['settings', 'progress'])('copies both manual commands in %s', async (view) => {
     const user = userEvent.setup();
+    connectRelay({ update: { state: 'available', available_version: '0.8.0' } });
+    if (view === 'progress') {
+      beginUpdateProgress('0.8.0', [get(relayStore.relayConfigs)[0].id], '');
+      render(UpdateProgressDialog);
+    } else {
+      appBehind();
+      render(SettingsView);
+      await user.click(await screen.findByRole('button', { name: 'How to update Fedora' }));
+    }
+    const dialog = await screen.findByRole('dialog');
+    const standalone = `(d="$(mktemp -d)" && trap 'rm -rf "$d"' EXIT && curl -fsSLo "$d/install.sh" https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v0.8.0/install.sh && sh "$d/install.sh" 0.8.0)`;
+    expect(await within(dialog).findByText(standalone)).toBeVisible();
+    expect(dialog).toHaveTextContent(MANAGED_UPDATE_COMMAND);
+    expect(dialog).toHaveTextContent(SETUP_MENU_COMMAND);
+    expect(dialog).toHaveTextContent('restart Quick Start for every release');
+    expect(dialog).toHaveTextContent('Restart installed services');
+    expect(dialog).toHaveTextContent('Always on Tailscale or the stable Cloudflare setup');
+    await user.click(within(dialog).getByRole('button', { name: 'Copy Herdr TUI Command' }));
+    expect(await navigator.clipboard.readText()).toBe(MANAGED_UPDATE_COMMAND);
+    await user.click(within(dialog).getByRole('button', { name: 'Copy Standalone Command' }));
+    expect(await navigator.clipboard.readText()).toBe(standalone);
+  });
+
+  it.each([undefined, 'invalid'])('uses the upstream release when the relay version is %s', async (available_version) => {
+    const user = userEvent.setup();
+    connectRelay({ update: { available_version } });
+    appBehind();
+    render(SettingsView);
+    await user.click(await screen.findByRole('button', { name: 'How to update Fedora' }));
+    expect(await screen.findByText(standaloneUpdateCommand('9.0.0'))).toBeVisible();
+  });
+
+  it('links to releases when neither the relay nor the phone has a valid version', async () => {
+    const user = userEvent.setup();
+    appUpdateStatus.update((status) => ({ ...status, upstreamVersion: 'invalid' }));
     render(SettingsView);
     const socket = MockWebSocket.instances[0];
     socket.open();
@@ -436,11 +546,11 @@ describe('settings relay status', () => {
 
     await user.click(await screen.findByRole('button', { name: 'How to update Fedora' }));
     const dialog = screen.getByRole('dialog', { name: 'Update Fedora' });
-    expect(dialog).toHaveTextContent('one-time Terminal update before phone-driven updates can continue');
+    expect(await within(dialog).findByRole('link', { name: 'releases page' })).toHaveAttribute('href', 'https://github.com/0cv/herdr-mobile-relay/releases');
+    expect(dialog).not.toHaveTextContent('curl -fsSLo');
     expect(within(dialog).getByText(/HERDR_MOBILE_RELAY_NO_AUTO_SETUP=1 herdr plugin install/)).not.toHaveTextContent(
       'plugin action invoke install-service',
     );
-    expect(dialog).toHaveTextContent('preserves the configuration used by an existing stable service');
     expect(dialog).toHaveTextContent('Prefer to keep using a source checkout?');
     expect(screen.queryByText(/assets \d+/i)).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 3 }).at(-1)).toHaveTextContent('Updates');

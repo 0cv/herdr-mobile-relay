@@ -139,8 +139,9 @@ changes, the full action list, teardown, and uninstall.
   HTTPS access; `curl -s localhost:8375/healthz` reports `gateway.registered`.
 - **App still shows the previous release after the relay updates:** in Settings,
   find **Check for Updates** under Updates, then choose **Load Update**.
-  A separately hosted app must be published by its configured deployment-owner
-  relay first.
+  For a separately hosted app, check which relay publishes it under **Settings → Updates**.
+  To [choose or change the publisher](docs/updates.md#the-deployment-owner-role), select
+  an installed Herdr TUI, herdr-app or Rex relay in setup, then **Cloudflare → Configure App Deployment**.
 - **Need the stable QR again:** invoke `setup-link`.
 - **Need relay log filtering:** see [Cloudflare tunnel logging](docs/cloudflare-tunnel.md#relay-logging).
 

@@ -11,7 +11,15 @@ unset HERDR_RELAY_BACKEND
 
 load_instance() {
     select_instance "$1" || return 1
-    adopt_installed_service_env || return 1
+    if [ "$1" = herdr ]; then
+        adopt_installed_service_env || return 1
+    elif [ -f "$(relay_service_file)" ]; then
+        local service_env
+        service_env="$(installed_service_env_file)" || return 1
+        if [ -n "$service_env" ]; then
+            export HERDR_RELAY_ENV="$service_env"
+        fi
+    fi
     ENV_FILE="$(relay_env_file "$SCRIPT_DIR")"
     load_relay_env "$ENV_FILE"
 }
@@ -200,11 +208,7 @@ print_status() {
         elif [ -n "$installed" ] && [ "$deployed" != "$installed" ]; then
             printf '  Phone app:  %s serves %s, this relay ships %s' \
                 "$app_origin" "$deployed" "$installed"
-            if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
-                printf '\n'
-            else
-                printf ' - Cloudflare → Configure App Deployment\n'
-            fi
+            printf ' - Cloudflare → Configure App Deployment\n'
         else
             printf '  Phone app:  %s serves %s\n' "$app_origin" "$deployed"
         fi
@@ -291,14 +295,8 @@ path_title() {
 }
 
 path_items() {
-    case "$2" in
-        cloudflare)
-            if [ "$1" != herdr ]; then
-                echo "temporary stable hostname remove qr status"
-            else
-                echo "temporary stable hostname remove deploy qr status"
-            fi
-            ;;
+    case "$1" in
+        cloudflare) echo "temporary stable hostname remove deploy qr status" ;;
         webrtc) echo "community own qr status" ;;
         tailscale) echo "on off qr status" ;;
     esac
@@ -310,7 +308,7 @@ screen_tokens() {
     if [ -z "$target" ]; then
         echo "$detected all"
     elif [ -n "$path" ]; then
-        path_items "$target" "$path"
+        path_items "$path"
     else
         target_paths "$target"
     fi

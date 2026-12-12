@@ -81,6 +81,17 @@ case "$MENU_OUTPUT" in
     *) echo "combined status did not show the TUI and Rex relays in order" >&2; exit 1 ;;
 esac
 
+for backend in hc rex; do
+    native_env="$WORK_DIR/menu-home/.config/herdr-mobile-relay-$backend/relay.env"
+    mkdir -p "${native_env%/*}"
+    printf "HERDR_RELAY_BACKEND='%s'\nHERDR_APP_DEPLOY_ORIGIN='https://app.example.test'\n" "$backend" > "$native_env"
+    MENU_OUTPUT="$(printf 'q\n' | "${menu_isolation[@]}" HERDR_RELAY_ENV= \
+        HERDR_RELAY_BIN="$NORMALIZE_BIN" HERDR_RELEASE_ROOT="$MENU_ROOT" \
+        "$BASH" "$REPO_DIR/relay/plugin-setup-menu.sh")"
+    expect "$MENU_OUTPUT" "serves 9.9.8, this relay ships 9.9.9 - Cloudflare → Configure App Deployment"
+    rm "$native_env"
+done
+
 # The menu process itself is long-lived. After a transport action removes a
 # file-backed gateway, its inherited copy must be cleared before the next
 # action; re-sourcing a file cannot unset a variable that is no longer present.

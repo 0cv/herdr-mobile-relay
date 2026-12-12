@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { copyText } from '$lib/clipboard';
+  import ManualUpdate from './ManualUpdate.svelte';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import AppDialog from '$components/ui/AppDialog.svelte';
@@ -8,7 +8,6 @@
   import {
     appUpdateStatus,
     clearUpdateProgress,
-    MANAGED_UPDATE_COMMAND,
     markUpdateProgressRelayStarted,
     appProgress,
     relayAtTarget,
@@ -108,19 +107,6 @@
     ));
     if (next) void startRelayUpdate(next);
   });
-  async function copyManualCommand(): Promise<void> {
-    if (!navigator.clipboard?.writeText) {
-      relayStore.showToast('Clipboard access is unavailable. Select the text manually.', true);
-      return;
-    }
-    if (await copyText(MANAGED_UPDATE_COMMAND)) {
-      relayStore.showToast('Update command copied.');
-    } else {
-      relayStore.showToast('Could not copy. Select it manually.', true);
-    }
-  }
-
-
   function relaySteps(row: RelayProgressRow, currentPlan: UpdateProgressPlan): string[] {
     const steps = ['Verify release'];
     if (currentPlan.appRelayId === row.id) steps.push('Publish phone app');
@@ -215,8 +201,7 @@
               <span>{row.label}</span>
               <small>{row.detail}</small>
               {#if row.manual}
-                <pre class="update-command"><code>{MANAGED_UPDATE_COMMAND}</code></pre>
-                <Button size="sm" onclick={copyManualCommand}>Copy Update Command</Button>
+                <ManualUpdate version={$plan.targetVersion} />
               {/if}
             </div>
             {#if row.canStart && !active && row.tone === 'danger'}

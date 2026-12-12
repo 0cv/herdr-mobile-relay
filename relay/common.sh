@@ -1864,9 +1864,9 @@ record_phone_app_origin() {
     (
         umask 077
         trap 'rm -f "$temporary"' EXIT
-        printf '%s\n' "$origin" > "$temporary"
-        chmod 600 "$temporary"
-        mv "$temporary" "$target"
+        printf '%s\n' "$origin" > "$temporary" || exit 1
+        chmod 600 "$temporary" || exit 1
+        mv "$temporary" "$target" || exit 1
         trap - EXIT
     )
 }

@@ -24,8 +24,9 @@ Open **Settings → Updates**. On the Herdr TUI relay, this still runs
 `herdr plugin install` pinned to the release commit. Core and Rex can update
 from the phone only as installed background services. The first upgrade that
 enables this is manual: install the new release and restart those services.
-Foreground core and Rex relays must still be updated manually with
-`install.sh` and started again.
+**Update Help** shows the `herdr plugin install` command for the TUI relay
+and the release's `install.sh` command for herdr-app and Rex. If you use
+foreground Quick Start, update manually and restart Quick Start each time.
 
 A phone update restarts every active installed relay service on the computer.
 A service configured to run from a checkout restarts its checkout build.
@@ -146,10 +147,47 @@ the automatic menu; it exists for unattended upgrades, not for this one.
 ## The deployment-owner role
 
 The relay-hosted app updates with its relay. For a separately hosted Cloudflare
-Pages app, configure exactly one stable Herdr TUI relay as deployment owner with the
-`configure-app-deploy` action. The worker deploys and verifies the target app
-before it installs and restarts the relay; a failed download, compatibility
-check, deployment, or public-origin check leaves the current relay running.
+Pages app, choose one installed relay service (Herdr TUI, herdr-app or Rex)
+to publish updates. Keep one owner per app origin across all computers.
+
+Open the installed setup menu:
+
+```bash
+bash ~/.local/share/herdr-mobile-relay/current/relay/plugin-setup-menu.sh
+```
+
+Select the relay if prompted, then **Cloudflare → Configure App Deployment**.
+You can also run setup directly for Rex (use `hc` instead of `rex` for herdr-app):
+
+```bash
+HERDR_RELAY_BACKEND=rex bash ~/.local/share/herdr-mobile-relay/current/relay/configure-app-deploy.sh
+```
+
+For the Herdr TUI relay, the plugin action is still available:
+
+```bash
+herdr plugin action invoke configure-app-deploy --plugin herdr-mobile-relay.events
+```
+
+To move ownership on the same computer, enter the same app origin on the new
+relay. Setup names both relays and lists the credential keys that will move,
+not their values. At `Move ownership? [Y/n]`, Enter means yes only in an
+interactive terminal. Setup leaves the old owner untouched until it verifies
+the new one. If it can't clear the old settings, run **Configure App Deployment**
+again on the new owner. If it cleared them but couldn't restart the old
+service, restart that service.
+
+On the phone, **Settings → Updates** names the connected publisher. If the
+app is behind and no relay can publish it from this phone, Settings shows
+the setup menu command and explains whether the last known owner is disconnected,
+the phone has read-only access, or the relay reports a configuration problem.
+If the owner is unknown, it says “No connected relay can publish this app.”
+
+A Rex or herdr-app owner checks that it can install the release before
+publishing. The owner publishes and verifies the public app before installing
+and restarting the relay. If publication or verification fails, installation
+stops. If installation fails afterward, the hosted app stays published. Fix
+the cause, check for updates again and retry the relay update.
 
 Public verification waits for the target release descriptor, then checks the
 canonical entry, JavaScript, and stylesheet URLs without cache-busting queries.
