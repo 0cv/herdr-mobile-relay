@@ -2,7 +2,7 @@
   import { productName } from '$lib/wire-normalizers';
   import SettingsSearch from '$components/SettingsSearch.svelte';
   import { settingsUpdateLabel } from '$lib/update-reload';
-  import { copyText } from '$lib/clipboard';
+  import ManualUpdate from './ManualUpdate.svelte';
   import { onMount } from 'svelte';
   import DeviceSettings from '$components/DeviceSettings.svelte';
   import PiIntegration from '$components/PiIntegration.svelte';
@@ -63,6 +63,7 @@
     terminalHeightLease,
     terminalResizeSession,
     terminalWakeLock,
+    readAppOwner,
     terminalHistoryLines,
     terminalRefreshInterval,
     theme,
@@ -95,10 +96,9 @@
   import { reloadRisk, reloadRiskMessage, type ReloadRisk } from '$lib/reload-guard';
   import {
     appUpdateStatus,
-    CHECKOUT_UPDATE_COMMAND,
     beginUpdateProgress,
     checkAppUpdate,
-    MANAGED_UPDATE_COMMAND,
+    SETUP_MENU_COMMAND,
     ownerUpdateReady,
     relayNeedsManualBootstrap,
     relayServesCurrentOrigin,
@@ -216,13 +216,27 @@
   const manualRow = $derived(relayRows.find(({ relay }) => relay.id === manualRelayId));
   const removalRow = $derived(relayRows.find(({ relay }) => relay.id === removalRelayId));
   const appHostingRelayId = $derived($relays.find((relay) => relayServesCurrentOrigin(relay.url))?.id);
-  const appDeploymentOwner = $derived(relayRows.find(({ relay, connection }) => (
-    !isReadOnlyRelay(relay.id)
-    && connection?.status === 'connected'
+  const connectedOwners = $derived(relayRows.filter(({ connection }) => (
+    connection?.status === 'connected'
     && connection.capabilities.includes('app_deploy')
     && connection.appDeploy.configured
     && connection.appDeploy.origin === location.origin
   )));
+  const appDeploymentOwner = $derived(connectedOwners.find(({ relay }) => !isReadOnlyRelay(relay.id)));
+  const publisher = $derived(appDeploymentOwner || connectedOwners[0]);
+  const missingOwnerMessage = $derived.by(() => {
+    if (publisher) return `${publisher.relay.label} publishes this app. This phone is read-only. A controller is required.`;
+    for (const { relay, connection } of relayRows) {
+      if (connection?.status !== 'connected') continue;
+      const { configured, origin, reason } = connection.appDeploy;
+      if (!configured && origin === location.origin && reason) return `${relay.label}: ${reason}`;
+    }
+    const owner = readAppOwner();
+    if (owner && $connections.get(owner.id)?.status !== 'connected') {
+      return `${owner.label} publishes this app but isn't connected.`;
+    }
+    return 'No connected relay can publish this app.';
+  });
   const ownerReady = $derived(ownerUpdateReady(appDeploymentOwner?.connection, $appUpdate.upstreamVersion));
   const safeUpdate = $derived(safeUpdateAction(
     $appUpdate,
@@ -362,18 +376,6 @@
   function showManualUpdate(relayId: string) {
     manualRelayId = relayId;
     manualOpen = true;
-  }
-
-  async function copyUpdateCommand(command: string, installation: string) {
-    if (!navigator.clipboard?.writeText) {
-      relayStore.showToast('Clipboard access is unavailable. Select the text manually.', true);
-      return;
-    }
-    if (await copyText(command)) {
-      relayStore.showToast(`${installation} update command copied.`);
-    } else {
-      relayStore.showToast('Could not copy. Select it manually.', true);
-    }
   }
 
   async function startSafeUpdate() {
@@ -846,6 +848,9 @@
   <Card>
     <h3>Updates{#if settingsUpdateLabel($connections, $appUpdateStatus.state) !== 'Settings'} · Update notice{/if}</h3>
     <p>Phone app version {APP_VERSION}</p>
+    {#if publisher && !appHostingRelayId && appUpdateForLayout.state !== 'deployment-required'}
+      <p class="hint">{publisher.relay.label} publishes this app.</p>
+    {/if}
     <div class="app-update-status" aria-busy={appUpdateChecking}>
       <div class:app-update-status-hidden={appUpdateChecking} aria-hidden={appUpdateChecking}>
         {#if appUpdateForLayout.state === 'reload-ready'}
@@ -863,7 +868,7 @@
               <p class="warning" role="status">Deployment failed: {appDeploymentOwner.connection.appDeploy.error}</p>
             {:else if appDeploymentOwner.connection?.releaseVersion !== appUpdateForLayout.upstreamVersion}
               {#if appDeploymentOwner.connection && relayNeedsManualBootstrap(appDeploymentOwner.connection)}
-                <p class="warning" role="status">{appDeploymentOwner.relay.label} needs the one-time Terminal bootstrap shown in Update Help before it can deploy this app version.</p>
+                <p class="warning" role="status">{appDeploymentOwner.relay.label} needs the manual update shown in Update Help before it can deploy this app version.</p>
               {:else if ownerReady}
                 <p class="hint">{appDeploymentOwner.relay.label} can deploy the app and update to {appUpdateForLayout.upstreamVersion} in one safe step.</p>
               {:else}
@@ -873,7 +878,11 @@
               <p class="hint">{appDeploymentOwner.relay.label} is authorized to deploy this app origin.</p>
             {/if}
           {:else if !appHostingRelayId}
-            <p class="hint">This is a separately hosted app. Configure one relay as its deployment owner:</p>
+            <p class="warning" role="status">{missingOwnerMessage}</p>
+            <p class="hint">To choose a deployment owner, open the setup menu:</p>
+            <pre class="update-command"><code>{SETUP_MENU_COMMAND}</code></pre>
+            <p class="hint">Select the relay, then Cloudflare → Configure App Deployment.</p>
+            <p class="hint">For the Herdr TUI relay, you can also run:</p>
             <pre class="update-command"><code>{APP_DEPLOY_SETUP_COMMAND}</code></pre>
           {/if}
         {:else if appUpdateForLayout.state === 'checking'}
@@ -889,7 +898,7 @@
             <p class="warning" role="status">{blockedRelayUpdateCount} {blockedRelayUpdateCount === 1 ? 'relay update needs' : 'relay updates need'} attention.</p>
           {/if}
           {#if manualRelayUpdateCount}
-            <p class="warning" role="status">{manualRelayUpdateCount} {manualRelayUpdateCount === 1 ? 'relay requires' : 'relays require'} a one-time manual update.</p>
+            <p class="warning" role="status">{manualRelayUpdateCount} {manualRelayUpdateCount === 1 ? 'relay requires' : 'relays require'} a manual update.</p>
           {/if}
         {/if}
       </div>
@@ -935,21 +944,12 @@
   id="manual-relay-update-dialog"
   bind:open={manualOpen}
   title={manualRow ? `Update ${manualRow.relay.label}` : 'Update Relay'}
-  description="This relay needs a one-time Terminal update before phone-driven updates can continue."
+  description="On the computer running this relay, run the matching command in Terminal."
 >
-  <p>On the computer running this relay, open Terminal and run:</p>
-  <pre class="update-command"><code>{MANAGED_UPDATE_COMMAND}</code></pre>
-  <p class="hint">This updates the Marketplace plugin, preserves the configuration used by an existing stable service, and restarts the relay.</p>
+  <ManualUpdate version={manualRow?.connection?.update.available_version || ''} showCheckout />
   <div class="dialog-actions">
-    <Button onclick={() => copyUpdateCommand(MANAGED_UPDATE_COMMAND, 'Marketplace')}>Copy Command</Button>
     <Button variant="ghost" onclick={() => { manualOpen = false; }}>Close</Button>
   </div>
-  <details class="checkout-update">
-    <summary>Prefer to keep using a source checkout?</summary>
-    <p class="hint">Run this from the checkout directory:</p>
-    <pre class="update-command"><code>{CHECKOUT_UPDATE_COMMAND}</code></pre>
-    <Button variant="secondary" size="sm" onclick={() => copyUpdateCommand(CHECKOUT_UPDATE_COMMAND, 'Source checkout')}>Copy Checkout Command</Button>
-  </details>
 </AppDialog>
 
 <AppDialog

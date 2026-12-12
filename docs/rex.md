@@ -90,8 +90,10 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Cursor 2026.10.22 | Recognised; reports no status, so it appears as unknown. |
 | Hermes | Recognised by its `~/.hermes` installation; reports no status, so it appears as unknown. |
 
-Not available on Rex: Git worktrees, app deployment and the WebRTC gateway
-transport. The Pi Integration switch stays on the Herdr TUI relay, which owns
+An installed Rex relay can [publish a separately hosted phone app](updates.md#the-deployment-owner-role)
+without Herdr. Choose **Cloudflare → Configure App Deployment** in setup.
+
+Not available on Rex: Git worktrees and the WebRTC gateway transport. The Pi Integration switch stays on the Herdr TUI relay, which owns
 the shared Pi extension.
 
 Foreground (Quick Start) Rex relays must be updated manually. An installed Rex

@@ -62,7 +62,7 @@ func (s *Server) effectiveCapabilitiesFor(herdrStatus herdr.ServerStatus) []stri
 	if herdrStatus.Supports(herdr.FeatureWorkspaceMoveBlock) {
 		capabilities = append(capabilities, "workspace_reorder_block")
 	}
-	if s.cfg.TUI() && s.appDeployM.State().Configured {
+	if s.appDeployM.State().Configured {
 		capabilities = append(capabilities, "app_deploy")
 	}
 	if s.hybrid != nil && s.hybrid.directEnabled() {

@@ -1,36 +1,18 @@
 package app
 
 import (
-	"io"
-	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/0cv/herdr-mobile-relay/internal/agentroots"
-	"github.com/0cv/herdr-mobile-relay/internal/config"
 	"github.com/0cv/herdr-mobile-relay/internal/protocol"
 	"github.com/0cv/herdr-mobile-relay/internal/rex"
 )
 
 func TestRexInstanceDefaults(t *testing.T) {
-	root := t.TempDir()
-	t.Setenv("HOME", root)
-	t.Setenv("PI_CODING_AGENT_DIR", "")
-	t.Setenv(agentroots.PiListEnv, "")
-	s := New(&config.Config{
-		Backend: "rex", Host: "127.0.0.1", SocketPath: filepath.Join(root, "rex.sock"),
-		ConfigHome: filepath.Join(root, "config"), CacheDir: filepath.Join(root, "cache"),
-		RuntimeDir: filepath.Join(root, "runtime"), ReleaseRoot: filepath.Join(root, "release"),
-	}, "test", "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	t.Cleanup(func() {
-		s.herdrC.Close()
-		if s.conversationB != nil {
-			s.conversationB.Close()
-		}
-	})
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
+	s := nativeTestServer(t, "rex")
 
 	if _, ok := s.herdrC.(*rex.Client); !ok {
 		t.Fatalf("backend: %T", s.herdrC)

@@ -5,6 +5,15 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An installed Rex or herdr-app relay can now publish a separately hosted phone
+  app without Herdr TUI. Use **Cloudflare → Configure App Deployment** to move
+  that role between relays on the same computer.
+- **Settings → Updates** names the relay that publishes the app and explains
+  why an update is blocked. Manual update help now includes commands for Rex
+  and herdr-app.
+
 ## [0.29.4] - 2026-12-11
 
 ### Fixed

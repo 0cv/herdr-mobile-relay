@@ -22,12 +22,19 @@ import (
 
 func hcTestServer(t *testing.T) *Server {
 	t.Helper()
+	return nativeTestServer(t, "hc")
+}
+
+func nativeTestServer(t *testing.T, backend string) *Server {
+	t.Helper()
+	t.Setenv("HERDR_APP_DEPLOY_ORIGIN", "")
+	t.Setenv("HERDR_CLOUDFLARE_PAGES_PROJECT", "")
 	root := t.TempDir()
 	t.Setenv("HOME", root)
 	t.Setenv("PI_CODING_AGENT_DIR", "")
 	t.Setenv(agentroots.PiListEnv, "")
 	s := New(&config.Config{
-		Backend: "hc", Host: "127.0.0.1", SocketPath: filepath.Join(root, "core.sock"),
+		Backend: backend, Host: "127.0.0.1", SocketPath: filepath.Join(root, backend+".sock"),
 		ConfigHome: filepath.Join(root, "config"), CacheDir: filepath.Join(root, "cache"),
 		RuntimeDir: filepath.Join(root, "runtime"), ReleaseRoot: filepath.Join(root, "release"),
 	}, "1.2.3", strings.Repeat("a", 40), slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -100,7 +107,6 @@ func TestHCStartupLeavesPiIntegrationUntouched(t *testing.T) {
 func TestHCRefusesUnavailableUpdateCommands(t *testing.T) {
 	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
 	s := hcTestServer(t)
-	s.appDeployM = nil
 	s.piIntegration = piintegration.New(nil, func() []string { panic("Pi integration invoked") })
 	useProductionHandler(t, s)
 	conn, client := connectedClient(t, s)
@@ -127,6 +133,8 @@ func TestHCRefusesUnavailableUpdateCommands(t *testing.T) {
 		reason := "TUI relay"
 		if action == "check_update" || action == "install_update" {
 			reason = "update manually with install.sh"
+		} else if action == "deploy_app_update" {
+			reason = s.appDeployM.State().Reason
 		}
 		if result["type"] != "command_result" || result["action"] != action || result["ok"] != false || result["phase"] != "failed" || !strings.Contains(result["error"].(string), reason) {
 			t.Fatalf("%s: %s", action, data)

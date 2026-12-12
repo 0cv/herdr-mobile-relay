@@ -27,7 +27,7 @@ func (s *Server) handleUpdate(ctx context.Context, client *transport.ClientConn,
 		s.hub.Broadcast(map[string]any{"type": "update_status", "update": updateState})
 		reply.complete(map[string]any{"update": updateState})
 	case "install_update":
-		deployAppFirst := s.cfg.TUI() && s.appDeployM.Required()
+		deployAppFirst := s.appDeployM.Required()
 		expectedAppOrigin := ""
 		if deployAppFirst {
 			if originErr := s.appDeployM.ValidateOrigin(inbound.ExpectedOrigin); originErr != nil {
@@ -50,10 +50,6 @@ func (s *Server) handleUpdate(ctx context.Context, client *transport.ClientConn,
 		s.hub.Broadcast(map[string]any{"type": "update_status", "update": updateState})
 		reply.schedule(map[string]any{"job": job, "update": updateState})
 	case "deploy_app_update":
-		if !s.cfg.TUI() {
-			reply.fail("App deployment is only available on the Herdr TUI relay")
-			return
-		}
 		job, deployState, scheduleErr := s.appDeployM.Schedule(ctx, inbound.ExpectedVersion, inbound.ExpectedRevision, inbound.ExpectedOrigin)
 		if scheduleErr != nil {
 			reply.failWithData(scheduleErr.Error(), map[string]any{"app_deploy": deployState})

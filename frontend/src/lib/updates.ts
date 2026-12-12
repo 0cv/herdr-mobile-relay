@@ -12,8 +12,8 @@ const APP_RELOAD_TARGET_KEY = 'herdr_app_reload_target';
 const APP_RELOAD_ATTEMPTS_KEY = 'herdr_app_reload_attempts';
 const MAX_AUTOMATIC_RELOAD_ATTEMPTS = 2;
 const sessionStartedRelayIds = new Set<string>();
-export const MANAGED_UPDATE_COMMAND = 'HERDR_MOBILE_RELAY_NO_AUTO_SETUP=1 herdr plugin install 0cv/herdr-mobile-relay --yes';
-export const CHECKOUT_UPDATE_COMMAND = 'git pull --ff-only && make service-install';
+export const SETUP_MENU_COMMAND = 'bash ~/.local/share/herdr-mobile-relay/current/relay/plugin-setup-menu.sh';
+
 const RELAY_UPDATE_STATES = new Set([
   'checking',
   'current',
@@ -1015,7 +1015,7 @@ export function relayProgress(
       ...base,
       label: manual ? MANUAL_UPDATE_LABEL : 'Update could not start',
       detail: manual
-        ? 'Run the one-time Terminal command below to restart the relay and enable phone-driven updates.'
+        ? 'Run the command for your relay in Terminal.'
         : clientError,
       tone: 'danger',
       score: 0,
@@ -1042,7 +1042,7 @@ export function relayProgress(
     return {
       ...base,
       label: MANUAL_UPDATE_LABEL,
-      detail: 'Run the one-time Terminal command below to restart the relay and enable phone-driven updates.',
+      detail: 'Run the command for your relay in Terminal.',
       tone: 'danger',
       score: 0,
       canStart: false,
@@ -1132,7 +1132,7 @@ export function relayUpdateMeta(connection?: RelayConnectionView) {
   if (relayNeedsManualBootstrap(connection)) {
     return {
       label: MANUAL_UPDATE_LABEL,
-      detail: 'Open Update Help for the one-time Terminal bootstrap.',
+      detail: 'Open Update Help for manual update instructions.',
       warning: true,
     };
   }

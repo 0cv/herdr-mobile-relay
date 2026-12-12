@@ -13,10 +13,13 @@ import (
 )
 
 func TestNativeWorker(t *testing.T) {
-	for _, outcome := range []string{"succeeded", "rolled back", "did not return", "unsafe rollback", "stalled sibling"} {
+	for _, outcome := range []string{"succeeded", "rolled back", "did not return", "unsafe rollback", "stalled sibling", "app published then rolled back"} {
 		t.Run(outcome, func(t *testing.T) {
 			jobPath, job := writeWorkerTestJob(t)
 			job.NativeBackend, job.HerdrBin = "hc", ""
+			if outcome == "app published then rolled back" {
+				job.DeployAppFirst, job.ExpectedAppOrigin = true, "https://app.example.test"
+			}
 			if err := writeJSONAtomic(jobPath, job); err != nil {
 				t.Fatal(err)
 			}
@@ -61,10 +64,18 @@ exit 1
 				ctx, cancel = context.WithTimeout(ctx, time.Second)
 				defer cancel()
 			}
-			checks := 0
+			checks, publications := 0, 0
+			retrying := false
 			worker := Worker{
 				Prepare: func(context.Context, Job) (stagedRelease, error) {
 					return stagedRelease{Root: stage, Manifest: manifest}, nil
+				},
+				Deploy: func(_ context.Context, _ Job, staged stagedRelease) error {
+					if checks != 1 || staged.Root != stage || staged.Manifest.WebHash != manifest.WebHash {
+						t.Fatalf("unexpected publication after %d checks: %+v", checks, staged)
+					}
+					publications++
+					return nil
 				},
 				Verify: func(ctx context.Context, healthURL string, identity relayrelease.Manifest) error {
 					link, err := os.Readlink(filepath.Join(job.ReleaseRoot, "current"))
@@ -78,7 +89,7 @@ exit 1
 					if err := ctx.Err(); err != nil {
 						return err
 					}
-					if checks > 1 && (outcome == "did not return" || (outcome == "rolled back" && identity.Version == job.TargetVersion)) {
+					if !retrying && checks > 1 && (outcome == "did not return" || (strings.HasSuffix(outcome, "rolled back") && identity.Version == job.TargetVersion)) {
 						return errors.New("unhealthy relay")
 					}
 					return nil
@@ -105,7 +116,14 @@ exit 1
 					t.Fatalf("update: %v, %+v, read %v, prune %v", runErr, state, err, pruneErr)
 				}
 			} else {
-				if runErr == nil || err != nil || state.State != "failed" || !strings.Contains(state.Error, outcome) || pruneErr != nil {
+				wantError := outcome
+				if job.DeployAppFirst {
+					if publications != 1 || checks != 4 || !strings.Contains(state.Error, "app published and verified; relay installation failed") {
+						t.Fatalf("publications %d, checks %d, state %+v", publications, checks, state)
+					}
+					wantError = "rolled back"
+				}
+				if runErr == nil || err != nil || state.State != "failed" || !strings.Contains(state.Error, wantError) || pruneErr != nil {
 					t.Fatalf("rollback: %v, %+v, read %v, prune %v", runErr, state, err, pruneErr)
 				}
 				wantRestarts += "--retry hc releases/previous\n"
@@ -115,6 +133,15 @@ exit 1
 			}
 			if _, err := os.Stat(previous); err != nil {
 				t.Fatalf("previous release: %v", err)
+			}
+			if job.DeployAppFirst {
+				retrying, checks = true, 0
+				if err := writeJSONAtomic(jobPath, job); err != nil {
+					t.Fatal(err)
+				}
+				if err := worker.Run(ctx, jobPath); err != nil {
+					t.Fatalf("retry after rollback: %v", err)
+				}
 			}
 		})
 	}

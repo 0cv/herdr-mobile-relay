@@ -36,8 +36,8 @@ commands below.
   relay owns the shared Pi extension.
 
 The phone hides actions that core does not support: agent identity renaming;
-tab creation and close; creating and closing workspaces, and worktrees; the Pi
-integration switch; and app deployment. Foreground (Quick Start) core relays
+tab creation and close; creating and closing workspaces, and worktrees; and the Pi
+integration switch. Foreground (Quick Start) core relays
 must be updated manually.
 
 ## Turn feedback on core
@@ -163,7 +163,7 @@ one, it first asks what the phone should control:
 
 - **Herdr TUI**: the usual menu.
 - **Herdr app (core)**: Cloudflare (temporary tunnel, stable tunnel, change
-  hostname, remove) and Tailscale on port 8444. No WebRTC and no app deployment.
+  hostname, remove, Configure App Deployment) and Tailscale on port 8444. No WebRTC.
 - **Rex**: Cloudflare and Tailscale on port 8445. See the [Rex guide](rex.md).
 - **Both** (with the two relay names) or **All three**: set up stable Cloudflare
   or Always on Tailscale for each relay in turn. Show QR and Show Full Status
@@ -261,5 +261,6 @@ agent hooks. Full TUI uninstall refuses while the core service remains installed
 remove core first.
 
 WebRTC gateway transport is refused on core, and the Herdr plugin's build and
-pane launchers, app deployment and Pi integration management are TUI-only.
+pane launchers and Pi integration management are TUI-only.
+An installed core relay can [publish a separately hosted phone app](updates.md#the-deployment-owner-role).
 Installed core services support [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).
