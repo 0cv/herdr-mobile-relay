@@ -26,6 +26,7 @@ func TestConversationEvidence(t *testing.T) {
 		{"claude equals", "claude", []string{"--resume=id"}, true, 10, 0, "id"},
 		{"pi", "pi", []string{"--session", "/a b"}, true, 10, 0, "/a b"},
 		{"pi equals", "pi", []string{"--session=/a b"}, true, 10, 0, "/a b"},
+		{"pi bridge fallback", "pi", nil, false, 0, 0, ""},
 		{"after end of options", "claude", []string{"--", "--resume=id"}, true, 10, 0, ""},
 		{"conflicting flags", "claude", []string{"--resume=id", "--resume=other"}, true, 10, 0, ""},
 		{"not chosen", "claude", []string{"--resume=id"}, false, 10, 0, ""},
@@ -35,6 +36,7 @@ func TestConversationEvidence(t *testing.T) {
 		{"codex hook", "codex", nil, false, 0, 10, "hook"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
 			f.update(func() {
 				b.foreground = &Process{PID: 10, Name: tt.agent, Argv0: tt.agent}
 				b.records = nil
@@ -43,9 +45,12 @@ func TestConversationEvidence(t *testing.T) {
 				b.resume = []resumeRecord{r}
 			})
 			if tt.hook != 0 {
-				if err := WriteSessionRecord(sessionBlock, "hook", tt.hook); err != nil {
+				if err := WriteSessionRecord(sessionBlock, tt.agent, "hook", tt.hook); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if err := WriteSessionRecord(sessionBlock, "cursor", "other", 10); err != nil {
+				t.Fatal(err)
 			}
 			p, err := c.PaneGet(testContext(t), sessionBlock)
 			if err != nil || p.Session.Value != tt.want {
@@ -64,11 +69,11 @@ func TestConversationCleanup(t *testing.T) {
 		old, live bool
 	}{{"1", true, true}, {"2", false, false}, {"3", true, false}} {
 		id := sessionBlock[:len(sessionBlock)-1] + tt.suffix
-		if err := WriteSessionRecord(id, "id", 10); err != nil {
+		if err := WriteSessionRecord(id, "codex", "id", 10); err != nil {
 			t.Fatal(err)
 		}
 		if tt.old {
-			if err := os.Chtimes(recordPath(id), old, old); err != nil {
+			if err := os.Chtimes(recordPath(id, "codex"), old, old); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -80,7 +85,7 @@ func TestConversationCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, suffix := range []string{"1", "2", "3"} {
-		_, err := os.Stat(recordPath(sessionBlock[:len(sessionBlock)-1] + suffix))
+		_, err := os.Stat(recordPath(sessionBlock[:len(sessionBlock)-1]+suffix, "codex"))
 		if suffix == "3" && !os.IsNotExist(err) || suffix != "3" && err != nil {
 			t.Fatalf("record %s: %v", suffix, err)
 		}

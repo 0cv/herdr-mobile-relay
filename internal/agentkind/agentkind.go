@@ -51,6 +51,14 @@ var aliases = map[string]string{
 
 var separators = strings.NewReplacer("-", "", "_", "", " ", "")
 
+func SessionHook(name string) string {
+	switch kind := Of(name); kind {
+	case Claude, Codex, Cursor, Qoder, Agy, OMP, OpenCode:
+		return kind
+	}
+	return ""
+}
+
 // Of returns the canonical kind for an agent name, or "" when the name is not a known alias.
 func Of(name string) string {
 	return aliases[separators.Replace(strings.ToLower(strings.TrimSpace(name)))]

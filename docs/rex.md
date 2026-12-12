@@ -114,13 +114,13 @@ installed release.
 | Agent | Where the session comes from | What to set up |
 | --- | --- | --- |
 | Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Restart Claude Code. `rex skill setup` also works. |
-| Pi | Pi's resume record in Rex (`pi --session`). | Pi 1.6.1 or later. |
+| Pi | Pi's resume record in Rex (`pi --session`), or the Pi bridge if no resume record applies. | Pi 1.6.1 or later. For the bridge, enable **Pi Integration** and reload Pi. |
 | Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | Restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as below. |
 | Hermes, Grok | Their session registries, as on core. | Nothing. |
 
 The hooks run the installed relay, so they report from Rex terminals only with
 a release that supports Rex. Inside a Rex terminal, a hook checks that it runs
-under the terminal's foreground process, then saves the session in
+under the terminal's foreground process, then saves a separate record per agent in
 `~/.local/state/herdr-mobile-relay/rex-sessions/`, readable only by you. It
 changes nothing in Rex. Records of closed terminals are removed after an hour.
 

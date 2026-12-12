@@ -172,7 +172,7 @@ func (c *Client) readPane(ctx context.Context, conn *Conn, sessionID string, b b
 	if p.Agent == "" || process.Foreground == nil || process.Foreground.PID <= 1 {
 		return p, nil
 	}
-	p.Session.Value = hookSession(b.BlockID, process.Foreground.PID)
+	p.Session.Value = hookSession(b.BlockID, p.Agent, process.Foreground.PID)
 	if p.Session.Value != "" || (p.Agent != "claude" && p.Agent != "pi") {
 		return p, nil
 	}

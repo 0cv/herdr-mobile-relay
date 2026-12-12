@@ -70,7 +70,7 @@ installed release.
 
 | Agent | How its session is found | What the user does |
 | --- | --- | --- |
-| Pi | Pi bridge; used when no label session applies. | Enable **Pi Integration** in Settings, then reload Pi. |
+| Pi | Pi bridge. | Enable **Pi Integration** in Settings, then reload Pi. |
 | Claude Code | `SessionStart` hook in `~/.claude/settings.json`. | Restart Claude Code. |
 | Codex | `SessionStart` hook in `~/.codex/hooks.json`, after the first prompt of each start or resume. | Enable `[features] hooks = true` (also enabled by Herdr) and trust the hook in `/hooks`. Phone-started Codex needs nothing extra: the core relay adds `--no-daemon`. For desktop starts, use `codex --no-daemon`. |
 | Cursor | Flat `sessionStart` hook in `~/.cursor/hooks.json`. | Restart cursor-agent. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
@@ -85,9 +85,9 @@ installed release.
 Run `herdr-mobile-relay agent-hooks uninstall` to remove the relay's hooks.
 Other hooks are preserved; missing config directories are skipped. Hooks do nothing outside core and [Rex](rex.md#conversation) terminals. In core terminals they use `HC_TERMINAL_ID`
 and `HC_TERMINAL_SOCKET`, verify foreground PID ancestry, and write
-`herdr-mobile-relay.session` and `herdr-mobile-relay.pid` together. Labels
-apply only while that PID stays foreground; missing, stale or ambiguous
-session evidence leaves Conversation unavailable.
+`herdr-mobile-relay.session.<agent>` and `herdr-mobile-relay.pid.<agent>` together.
+Labels apply only to that agent while its PID stays in the foreground.
+Missing, stale or ambiguous session evidence leaves Conversation unavailable.
 
 Codex shows "1 hook needs review before it can run" until approved in `/hooks`.
 Approval lives under `[hooks.state]` in `~/.codex/config.toml`; the installer
