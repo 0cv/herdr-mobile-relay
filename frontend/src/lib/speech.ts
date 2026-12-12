@@ -249,6 +249,9 @@ async function playRelayChunks(
       if (generation !== speakGeneration) return;
       if (index + 1 < chunks.length) {
         pending = send(chunks[index + 1], language);
+        // The prefetch can fail while this fragment plays or after a stop ends
+        // the loop; the await above still sees a failure the loop reaches.
+        void pending.catch(() => {});
         cancelRelaySynthesis = pending.cancel;
       }
       const audio = String(result.data?.audio || '');
@@ -262,6 +265,7 @@ async function playRelayChunks(
     cancelRelaySynthesis = undefined;
   } catch (error) {
     if (generation !== speakGeneration) return;
+    cancelRelaySynthesis?.();
     cancelRelaySynthesis = undefined;
     speakGeneration++;
     speechState.set('error');

@@ -2,9 +2,13 @@ package session
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,10 +26,11 @@ type cacheEntry struct {
 }
 
 type Resolver struct {
-	mu     sync.Mutex
-	cache  map[string]cacheEntry
-	home   string
-	reader *conversation.Reader
+	mu         sync.Mutex
+	cache      map[string]cacheEntry
+	titleScans map[string]*titleScan
+	home       string
+	reader     *conversation.Reader
 }
 
 // NewResolverWithReader shares transcript-location decisions with conversation
@@ -34,7 +39,7 @@ func NewResolverWithReader(home string, reader *conversation.Reader) *Resolver {
 	if reader == nil {
 		reader = conversation.NewReader(home)
 	}
-	return &Resolver{cache: make(map[string]cacheEntry), home: home, reader: reader}
+	return &Resolver{cache: make(map[string]cacheEntry), titleScans: make(map[string]*titleScan), home: home, reader: reader}
 }
 
 func (r *Resolver) SessionName(agent, cwd, sessionID string) string {
@@ -74,7 +79,7 @@ func (r *Resolver) SessionNameWithProject(agent string, project conversation.Pro
 	case agentkind.Hermes, agentkind.Kimi, agentkind.Grok:
 		name = location.Title
 	case agentkind.Qoder, agentkind.Claude:
-		name = extractTitle(location.Path)
+		name = r.extractTitle(location.Path)
 	case agentkind.Codex:
 		name = codexIndexThreadName(filepath.Join(filepath.Dir(location.Root), "session_index.jsonl"), sessionID)
 	}
@@ -179,38 +184,207 @@ func codexIndexThreadName(indexFile, sessionID string) string {
 }
 
 var titleFields = []string{"customTitle", "aiTitle", "title", "summary", "text", "name", "value"}
-var titleTypes = map[string]bool{"custom-title": true, "ai-title": true, "summary": true}
 
-func extractTitle(path string) string {
+// The title is the latest title of the highest rank.
+var titleRanks = map[string]int{"summary": 1, "ai-title": 2, "custom-title": 3}
+
+// Only lines with a quoted title type are decoded, or with \u, since a JSON
+// escape can also spell one.
+var titleLineTokens = [][]byte{[]byte(`"custom-title"`), []byte(`"ai-title"`), []byte(`"summary"`), []byte(`\u`)}
+
+const (
+	maxTitleLineBytes = 1024 * 1024
+	titleSampleBytes  = 4096
+	titleScanIdle     = 10 * cacheTTL
+)
+
+// titleScan remembers how far a transcript was read and the title found so
+// far, so a refresh only reads the lines added since.
+type titleScan struct {
+	used time.Time // guarded by Resolver.mu
+
+	mu       sync.Mutex
+	info     os.FileInfo
+	offset   int64
+	skipping bool // the offset is inside a line longer than maxTitleLineBytes
+	head     []byte
+	tail     []byte
+	name     string
+	rank     int
+}
+
+func (r *Resolver) extractTitle(path string) string {
+	now := time.Now()
+	r.mu.Lock()
+	scan := r.titleScans[path]
+	if scan == nil {
+		for scanPath, idle := range r.titleScans {
+			if now.Sub(idle.used) > titleScanIdle {
+				delete(r.titleScans, scanPath)
+			}
+		}
+		scan = &titleScan{}
+		r.titleScans[path] = scan
+	}
+	scan.used = now
+	r.mu.Unlock()
+	return scan.title(path)
+}
+
+func (s *titleScan) title(path string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	f, err := os.Open(path)
 	if err != nil {
+		s.reset()
 		return ""
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		s.reset()
+		return ""
+	}
+	if !s.continues(f, info) {
+		s.reset()
+	}
+	s.info = info
+	if info.Size() <= s.offset {
+		return s.name
+	}
+	// A final line without its newline counts for this refresh only, as the
+	// rest of the line can still change it.
+	pendingName, pendingRank := s.readFrom(f)
+	if pendingRank > 0 && pendingRank >= s.rank {
+		return pendingName
+	}
+	return s.name
+}
 
-	found := make(map[string]string)
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 256*1024), 1024*1024)
-	for scanner.Scan() {
-		var record map[string]any
-		if json.Unmarshal(scanner.Bytes(), &record) != nil {
+func (s *titleScan) reset() {
+	s.info = nil
+	s.offset = 0
+	s.skipping = false
+	s.head = nil
+	s.tail = nil
+	s.name = ""
+	s.rank = 0
+}
+
+// continues reports whether the scan can resume at its offset. A grown file
+// must also keep the bytes sampled at its start and just before the offset.
+func (s *titleScan) continues(f *os.File, info os.FileInfo) bool {
+	if !s.unchangedOrGrown(info) {
+		return false
+	}
+	if info.Size() == s.info.Size() {
+		return true
+	}
+	return sameBytesAt(f, 0, s.head) && sameBytesAt(f, s.offset-int64(len(s.tail)), s.tail)
+}
+
+func (s *titleScan) unchangedOrGrown(info os.FileInfo) bool {
+	return s.info != nil && info.Size() >= s.offset && conversation.FileUnchangedOrGrown(s.info, info)
+}
+
+func sameBytesAt(f *os.File, offset int64, want []byte) bool {
+	if len(want) == 0 {
+		return true
+	}
+	got := make([]byte, len(want))
+	n, err := f.ReadAt(got, offset)
+	return n == len(want) && (err == nil || errors.Is(err, io.EOF)) && bytes.Equal(got, want)
+}
+
+// readFrom records the titles of the complete lines after the offset and
+// returns the title of a final line without its newline.
+func (s *titleScan) readFrom(f *os.File) (string, int) {
+	if _, err := f.Seek(s.offset, io.SeekStart); err != nil {
+		return "", 0
+	}
+	defer s.remember(f)
+	reader := bufio.NewReaderSize(f, 256*1024)
+	var line []byte
+	var lineBytes int64
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		lineBytes += int64(len(chunk))
+		skip := s.skipping || lineBytes > maxTitleLineBytes
+		if !skip {
+			line = append(line, chunk...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		recordType, _ := record["type"].(string)
-		if !titleTypes[recordType] {
-			continue
-		}
-		for _, field := range titleFields {
-			if value, ok := record[field].(string); ok && strings.TrimSpace(value) != "" {
-				found[recordType] = strings.TrimSpace(value)
-				break
+		if err != nil {
+			// A final line of maxTitleLineBytes is too long once its newline arrives.
+			if !skip && lineBytes < maxTitleLineBytes {
+				return titleOf(line)
 			}
+			// Skip the part of an oversized line that is already written.
+			s.offset += lineBytes
+			s.skipping = true
+			return "", 0
+		}
+		if !skip {
+			s.record(line)
+		}
+		s.offset += lineBytes
+		s.skipping = false
+		line = line[:0]
+		lineBytes = 0
+	}
+}
+
+func (s *titleScan) record(line []byte) {
+	if name, rank := titleOf(line); rank > 0 && rank >= s.rank {
+		s.name, s.rank = name, rank
+	}
+}
+
+func titleOf(line []byte) (string, int) {
+	if !slices.ContainsFunc(titleLineTokens, func(token []byte) bool { return bytes.Contains(line, token) }) {
+		return "", 0
+	}
+	var record map[string]any
+	if json.Unmarshal(line, &record) != nil {
+		return "", 0
+	}
+	recordType, _ := record["type"].(string)
+	rank := titleRanks[recordType]
+	if rank == 0 {
+		return "", 0
+	}
+	for _, field := range titleFields {
+		if value, ok := record[field].(string); ok && strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value), rank
 		}
 	}
-	for _, recordType := range []string{"custom-title", "ai-title", "summary"} {
-		if found[recordType] != "" {
-			return found[recordType]
-		}
+	return "", 0
+}
+
+// remember samples the file for the next refresh. A short sample or a change
+// during the scan other than growth makes the next refresh start over.
+func (s *titleScan) remember(f *os.File) {
+	length := min(s.offset, titleSampleBytes)
+	s.head = readBytesAt(f, 0, length)
+	s.tail = readBytesAt(f, s.offset-length, length)
+	info, err := f.Stat()
+	if err != nil || int64(len(s.head)) < length || int64(len(s.tail)) < length || !s.unchangedOrGrown(info) {
+		s.info = nil
+		return
 	}
-	return ""
+	s.info = info
+}
+
+func readBytesAt(f *os.File, offset, length int64) []byte {
+	if length <= 0 {
+		return nil
+	}
+	data := make([]byte, length)
+	n, err := f.ReadAt(data, offset)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil
+	}
+	return data[:n]
 }
