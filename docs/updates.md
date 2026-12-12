@@ -45,9 +45,24 @@ Claude Code, Cursor, Qoder and Oh My Pi deliver updates after native records are
 written; OpenCode and Hermes still refresh recorded history periodically.
 
 Restart the relay after upgrading; the verified updater does this as part of
-activation. Search Settings for **Pi Integration** and enable it for its computer
-(controller access required). It defaults to off. Startup
-refreshes only existing marker-owned installations in the relay's known Pi
+activation.
+
+## Pi Integration
+
+Only one relay per user manages the shared Pi extension. Look for the switch
+on the first installed service in this order: **Herdr TUI**, **Rex**, then
+**herdr-app (core)**. A stopped service keeps its place. Start it again to
+use the switch. After installing or removing a service, reconnect the phone
+to see the switch on the new relay. Moving the switch does not change which
+profiles have the extension installed.
+
+With no installed service, **Start or Restart Relay** on the Herdr TUI gives
+you the switch. Foreground Rex and core never offer it. If no relay manages
+the extension, use the command line below.
+
+Search Settings for **Pi Integration** and enable it for its computer
+(controller access required). It defaults to off. At startup, the relay
+with the switch refreshes only existing marker-owned installations in its known Pi
 profiles; it never adopts an unowned directory. The setting reports per-profile
 results and also recognizes manual CLI installations.
 

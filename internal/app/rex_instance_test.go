@@ -52,4 +52,9 @@ func TestRexInstanceDefaults(t *testing.T) {
 			t.Fatalf("Rex relay advertises %s", capability)
 		}
 	}
+	installPiService(t, s.home, "rex")
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "1")
+	if !slices.Contains(s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus()), "pi_integration") {
+		t.Fatal("installed Rex relay missing Pi integration")
+	}
 }

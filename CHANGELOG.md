@@ -14,6 +14,14 @@ project follows [Semantic Versioning](https://semver.org/).
   why an update is blocked. Manual update help now includes commands for Rex
   and herdr-app.
 
+### Changed
+
+- You can now manage **Pi Integration** from your phone with just the Rex or
+  herdr-app relay service installed. The switch appears on one service at a
+  time: Herdr TUI first, then Rex, then herdr-app. Reconnect after installing
+  or removing a service to see where the switch moved. Your Pi profiles keep
+  their settings.
+
 ## [0.29.4] - 2026-12-11
 
 ### Fixed
