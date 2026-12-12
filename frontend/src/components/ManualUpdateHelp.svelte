@@ -5,8 +5,8 @@
   import { CHECKOUT_UPDATE_COMMAND, MANAGED_UPDATE_COMMAND, standaloneUpdateCommand } from '$lib/manual-update';
   import { SETUP_MENU_COMMAND } from '$lib/updates';
 
-  let { version, showCheckout = false }: { version: string; showCheckout?: boolean } = $props();
-  const standalone = $derived(standaloneUpdateCommand(version));
+  let { version, fallbackVersion = '', showCheckout = false }: { version: string; fallbackVersion?: string; showCheckout?: boolean } = $props();
+  const standalone = $derived(standaloneUpdateCommand(version) || standaloneUpdateCommand(fallbackVersion));
 
   async function copyCommand(command: string) {
     if (await copyText(command)) {

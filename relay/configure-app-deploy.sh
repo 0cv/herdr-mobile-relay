@@ -413,6 +413,13 @@ verify_destination() {
     "$SCRIPT_DIR/service.sh" install || return 1
     wait_for_relay_health "${HERDR_RELAY_PORT:-$RELAY_DEFAULT_PORT}" 15 1 \
         "$(env_file_value "$ENV_FILE" HERDR_RELAY_INSTANCE_ID)" >/dev/null || return 1
+    (
+        set -a
+        # shellcheck source=/dev/null
+        . "$ENV_FILE" || exit 1
+        set +a
+        "$(relay_binary)" app-deploy-check "$APP_ORIGIN"
+    ) || return 1
     [ "$(owner_origin "$ENV_FILE")" = "$APP_ORIGIN" ] &&
         [ "$(env_file_value "$ENV_FILE" HERDR_CLOUDFLARE_PAGES_PROJECT)" = "$PAGES_PROJECT" ] &&
         [ "$(env_file_value "$ENV_FILE" HERDR_CLOUDFLARE_PAGES_BRANCH)" = main ] &&

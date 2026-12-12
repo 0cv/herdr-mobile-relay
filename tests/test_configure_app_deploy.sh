@@ -66,6 +66,13 @@ write_stub "$DEPLOY_BIN/relay-stub" <<'EOF'
 case "$1 $2" in
     "version --json") printf '{"version":"1.2.3","revision":"abcdef"}\n' ;;
     verify-readiness*) grep -q ready && [ -z "${FAIL_READY:-}" ] ;;
+    app-deploy-check*)
+        [ "$2" = "$HERDR_APP_DEPLOY_ORIGIN" ] && [ "$HERDR_CLOUDFLARE_PAGES_PROJECT" = herdr-0cv ] || exit 1
+        if [ -n "${APP_DEPLOY_CHECK_FAIL:-}" ]; then
+            echo 'Web bundle hash mismatch' >&2
+            exit 1
+        fi
+        ;;
     "normalize-origin --allow-loopback-http")
         host="${3#https://}"
         printf 'https://%s\n' "${host#http://}"
@@ -272,6 +279,7 @@ failed_move() {
     if output="$(interactive "$1")"; then echo 'unexpected move success' >&2; exit 1; fi
     reject "$output" source-secret
     reject "$output" source-account
+    reject "$output" 'Moved ownership'
     test "$before" = "$(cksum "$REX_ENV" "$DEPLOY_ENV" "$rex_origin")"
 }
 move='app.example.test\n\n\nn\n'
@@ -310,6 +318,16 @@ for failure in FAIL_RESTART FAIL_READY; do
     expect "$output" 'Restoring'
     printf 'install rex\ninstall rex\n' | diff -u - "$SERVICE_LOG"
 done
+reset_rex
+APP_DEPLOY_CHECK_FAIL=1 failed_move "$move"
+expect "$output" 'Web bundle hash mismatch'
+expect "$output" 'Restoring'
+printf 'install rex\ninstall rex\n' | diff -u - "$SERVICE_LOG"
+reset_rex
+FAIL_WRITE="$(canonical_file_path "$rex_origin")" failed_move "$move"
+expect "$output" 'Restoring'
+printf 'install rex\ninstall rex\n' | diff -u - "$SERVICE_LOG"
+test -z "$(find "${rex_origin%/*}" -name 'phone-app-origin-configured.tmp.*')"
 reset_rex
 output="$(FAIL_WRITE="$DEPLOY_ENV" interactive "$move" || true)"
 expect "$output" 'Rerun Configure App Deployment on Rex'

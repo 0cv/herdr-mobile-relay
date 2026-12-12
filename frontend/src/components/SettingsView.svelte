@@ -946,7 +946,7 @@
   title={manualRow ? `Update ${manualRow.relay.label}` : 'Update Relay'}
   description="On the computer running this relay, run the matching command in Terminal."
 >
-  <ManualUpdate version={manualRow?.connection?.update.available_version || ''} showCheckout />
+  <ManualUpdate version={manualRow?.connection?.update.available_version || ''} fallbackVersion={$appUpdate.upstreamVersion} showCheckout />
   <div class="dialog-actions">
     <Button variant="ghost" onclick={() => { manualOpen = false; }}>Close</Button>
   </div>

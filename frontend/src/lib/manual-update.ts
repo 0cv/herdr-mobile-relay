@@ -5,5 +5,5 @@ export const CHECKOUT_UPDATE_COMMAND = 'git pull --ff-only && make service-insta
 
 export function standaloneUpdateCommand(version: string): string {
   if (!semverTuple(version)) return '';
-  return `curl -fsSLo install.sh https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v${version}/install.sh && sh install.sh ${version}`;
+  return `(d="$(mktemp -d)" && trap 'rm -rf "$d"' EXIT && curl -fsSLo "$d/install.sh" https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v${version}/install.sh && sh "$d/install.sh" ${version})`;
 }

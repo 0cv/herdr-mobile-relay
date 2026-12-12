@@ -122,6 +122,22 @@ func run(args []string) (int, error) {
 			return 2, errors.New("usage: herdr-mobile-relay app-deploy-worker JOB.json")
 		}
 		return status(appdeploy.Run(context.Background(), args[0]))
+	case "app-deploy-check":
+		if len(args) != 1 {
+			return 2, errors.New("usage: herdr-mobile-relay app-deploy-check ORIGIN")
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			return 1, err
+		}
+		state := appdeploy.NewManager(cfg.RuntimeDir, cfg.WebRoot, version, revision).State()
+		if !state.Configured {
+			return 1, errors.New(state.Reason)
+		}
+		if state.Origin != args[0] {
+			return 1, fmt.Errorf("app deployment is configured for %s, expected %s", state.Origin, args[0])
+		}
+		return 0, nil
 	case "app-deploy-configured":
 		if len(args) != 0 {
 			return 2, errors.New("app-deploy-configured does not accept arguments")

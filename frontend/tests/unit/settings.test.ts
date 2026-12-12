@@ -503,11 +503,12 @@ describe('settings relay status', () => {
       beginUpdateProgress('0.8.0', [get(relayStore.relayConfigs)[0].id], '');
       render(UpdateProgressDialog);
     } else {
+      appBehind();
       render(SettingsView);
       await user.click(await screen.findByRole('button', { name: 'How to update Fedora' }));
     }
     const dialog = await screen.findByRole('dialog');
-    const standalone = 'curl -fsSLo install.sh https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v0.8.0/install.sh && sh install.sh 0.8.0';
+    const standalone = `(d="$(mktemp -d)" && trap 'rm -rf "$d"' EXIT && curl -fsSLo "$d/install.sh" https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v0.8.0/install.sh && sh "$d/install.sh" 0.8.0)`;
     expect(await within(dialog).findByText(standalone)).toBeVisible();
     expect(dialog).toHaveTextContent(MANAGED_UPDATE_COMMAND);
     expect(dialog).toHaveTextContent(SETUP_MENU_COMMAND);
@@ -520,8 +521,18 @@ describe('settings relay status', () => {
     expect(await navigator.clipboard.readText()).toBe(standalone);
   });
 
-  it('links to releases when an older relay has no target version', async () => {
+  it.each([undefined, 'invalid'])('uses the upstream release when the relay version is %s', async (available_version) => {
     const user = userEvent.setup();
+    connectRelay({ update: { available_version } });
+    appBehind();
+    render(SettingsView);
+    await user.click(await screen.findByRole('button', { name: 'How to update Fedora' }));
+    expect(await screen.findByText(standaloneUpdateCommand('9.0.0'))).toBeVisible();
+  });
+
+  it('links to releases when neither the relay nor the phone has a valid version', async () => {
+    const user = userEvent.setup();
+    appUpdateStatus.update((status) => ({ ...status, upstreamVersion: 'invalid' }));
     render(SettingsView);
     const socket = MockWebSocket.instances[0];
     socket.open();
@@ -535,7 +546,7 @@ describe('settings relay status', () => {
 
     await user.click(await screen.findByRole('button', { name: 'How to update Fedora' }));
     const dialog = screen.getByRole('dialog', { name: 'Update Fedora' });
-    expect(await within(dialog).findByText('releases page')).toBeVisible();
+    expect(await within(dialog).findByRole('link', { name: 'releases page' })).toHaveAttribute('href', 'https://github.com/0cv/herdr-mobile-relay/releases');
     expect(dialog).not.toHaveTextContent('curl -fsSLo');
     expect(within(dialog).getByText(/HERDR_MOBILE_RELAY_NO_AUTO_SETUP=1 herdr plugin install/)).not.toHaveTextContent(
       'plugin action invoke install-service',
