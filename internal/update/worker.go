@@ -127,7 +127,16 @@ func (w Worker) Run(ctx context.Context, jobPath string) error {
 	}
 	defer os.RemoveAll(staged.Root)
 
+	verify := w.Verify
+	if verify == nil {
+		verify = verifyHealth
+	}
 	if job.DeployAppFirst {
+		if job.NativeBackend != "" {
+			if _, _, err := checkNativeInstall(ctx, job, staged.Manifest, verify); err != nil {
+				return fail(job.StatePath, state, fmt.Errorf("check relay installation before app deployment: %w", err))
+			}
+		}
 		state.State = "deploying_app"
 		if err := writeState(job.StatePath, state); err != nil {
 			return fmt.Errorf("write app deployment state: %w", err)
@@ -159,12 +168,11 @@ func (w Worker) Run(ctx context.Context, jobPath string) error {
 	if err := writeState(job.StatePath, state); err != nil {
 		return err
 	}
-	verify := w.Verify
-	if verify == nil {
-		verify = verifyHealth
-	}
 	if job.NativeBackend != "" {
 		err = installNative(ctx, job, staged, verify)
+		if err != nil && job.DeployAppFirst {
+			err = fmt.Errorf("app published and verified; relay installation failed: %w", err)
+		}
 	} else {
 		err = verify(context.WithoutCancel(ctx), job.HealthURL, staged.Manifest)
 	}
@@ -250,9 +258,6 @@ func validateJob(job Job) error {
 		return errors.New("state_path must be absolute")
 	}
 	if job.DeployAppFirst {
-		if job.NativeBackend != "" {
-			return errors.New("app deployment is only available on the Herdr TUI relay")
-		}
 		origin, originErr := setuphelper.NormalizeOrigin(job.ExpectedAppOrigin, false)
 		if originErr != nil || origin != job.ExpectedAppOrigin {
 			return errors.New("expected_app_origin must be a canonical HTTPS origin")

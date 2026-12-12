@@ -254,10 +254,9 @@ rm -f "$HC_DOWN" "$HC_HANG"
 output="$(menu '1\nq\n')"
 expect "$output" '  1. Temporary Cloudflare Tunnel'
 expect "$output" '  4. Remove Stable Tunnel'
-expect "$output" '  5. Choose Phone App and Show QR'
-expect "$output" '  6. Show Full Status'
-reject "$output" 'Configure App Deployment'
-reject "$output" '  7.'
+expect "$output" '  5. Configure App Deployment'
+expect "$output" '  6. Choose Phone App and Show QR'
+expect "$output" '  7. Show Full Status'
 reject "$output" 'Install Herdr'
 output="$(menu '2\nq\n')"
 expect "$output" '  1. Always on Tailscale'
@@ -273,8 +272,9 @@ done <<'EOF'
 1 2 plugin-install-service.sh
 1 3 plugin-change-hostname.sh
 1 4 plugin-stable-teardown.sh
-1 5 plugin-setup-link.sh
-1 6 plugin-status.sh
+1 5 plugin-configure-app-deploy.sh
+1 6 plugin-setup-link.sh
+1 7 plugin-status.sh
 2 1 tailscale-setup.sh
 2 2 tailscale-off.sh
 2 3 plugin-setup-link.sh
@@ -284,8 +284,8 @@ output="$(menu '1\nb\nq\n')"
 [[ "$(printf '%s\n' "$output" | grep -c 'Choose a path:')" == 2 ]]
 output="$(menu '3\n2\nq\n')"
 expect "$output" 'Enter 1–2 or q.'
-output="$(menu '1\n7\nq\n')"
-expect "$output" 'Enter 1–6, b or q.'
+output="$(menu '1\n8\nq\n')"
+expect "$output" 'Enter 1–7, b or q.'
 reject "$output" 'ACTION:'
 
 printf "HERDR_TAILSCALE_PORT='8444'\n" >> "$CORE_ENV"
@@ -304,6 +304,15 @@ unset HERDR_RELAY_PORT HERDR_GATEWAY_URL HERDR_TAILSCALE_PORT
 
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/rex"
 chmod +x "$WORK/bin/rex"
+mkdir -p "$HOME/.config/systemd/user"
+rex_unit="$HOME/.config/systemd/user/herdr-mobile-relay-rex.service"
+printf 'HERDR_RELAY_BACKEND=rex\n' > "$WORK/custom rex.env"
+printf 'Environment="HERDR_RELAY_ENV=%s"\n' "$WORK/custom rex.env" > "$rex_unit"
+output="$(menu '2\n1\n5\nq\n')"
+expect "$output" '  5. Configure App Deployment'
+expect "$output" 'ACTION: plugin-configure-app-deploy.sh'
+expect "$output" "BACKEND: rex env=$WORK/custom rex.env plugin="
+rm "$rex_unit"
 output="$(menu '2\n2\n1\nq\n')"
 expect "$output" '  2. Rex'
 expect "$output" 'Tailscale - Rex relay'
@@ -332,7 +341,7 @@ printf "HERDR_TAILSCALE_PORT='8443'\n" > "$HERDR_RELAY_ENV"
 restore herdr
 mkdir -p "$HOME/.config/systemd/user"
 : > "$HOME/.config/systemd/user/herdr-mobile-relay.service"
-: > "$HOME/.config/systemd/user/herdr-mobile-relay-hc.service"
+printf 'Environment="HERDR_RELAY_ENV=%s"\n' "$CORE_ENV" > "$HOME/.config/systemd/user/herdr-mobile-relay-hc.service"
 mkdir -p "$HERDR_RELEASE_ROOT/current"
 printf '{\n  "version": "1.0.0"\n}\n' > "$HERDR_RELEASE_ROOT/current/release-manifest.json"
 output="$(menu 'q\n')"
@@ -380,7 +389,7 @@ reject "$output" 'WebRTC'
 expect "$output" "BACKEND: hc env=$CORE_ENV plugin="$'\n'
 output="$(menu '2\n1\nq\n')"
 expect "$output" 'Cloudflare - Herdr app relay'
-reject "$output" 'Configure App Deployment'
+expect "$output" '  5. Configure App Deployment'
 reject "$output" 'WebRTC'
 output="$(menu '2\nq\n')"
 reject "$output" 'WebRTC'

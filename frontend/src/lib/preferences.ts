@@ -99,6 +99,27 @@ function savedChoice<T extends string | number>(value: unknown, choices: readonl
   return choices.includes(value as T) ? value as T : fallback;
 }
 
+const ownerKey = `herdr_app_owner:${location.origin}`;
+type OwnerHint = { id: string; label: string };
+
+export function readAppOwner(): OwnerHint | null {
+  try {
+    const owner = JSON.parse(localStorage.getItem(ownerKey) || 'null');
+    return typeof owner?.id === 'string' && typeof owner.label === 'string' ? owner : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAppOwner(owner: OwnerHint | null): void {
+  try {
+    if (owner) localStorage.setItem(ownerKey, JSON.stringify(owner));
+    else localStorage.removeItem(ownerKey);
+  } catch {
+    // Deployment still works when the browser blocks storage.
+  }
+}
+
 function persistedPreference<T>(
   key: string,
   initialValue: T,

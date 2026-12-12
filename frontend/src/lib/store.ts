@@ -102,6 +102,8 @@ import type {
 import {
   clearPaneAgentViewOverridesForRelay,
   pruneHiddenServers,
+  readAppOwner,
+  saveAppOwner,
   terminalRefreshInterval,
   terminalResizeSession,
 } from './preferences';
@@ -1114,9 +1116,9 @@ class RelayStore {
     connection.gatewayAvailableVersion = connection.update.available_version || connection.releaseVersion;
     this.syncUpdateRestartReconnect(relayId, connection);
     connection.herdrStatus = normalizeHerdrStatus(message.herdr_status);
-    connection.appDeploy = normalizeAppDeployment(message.app_deploy);
     this.setInventory(connection, normalizeAgentInventory(message.inventory, 'ready'));
     connection.capabilities = Array.isArray(message.capabilities) ? message.capabilities.filter(Boolean) : [];
+    this.applyAppDeployment(connection, message.app_deploy);
     connection.speechLanguages = (Array.isArray(message.speech_languages) ? message.speech_languages : [])
       .filter(isSpeechLanguage);
     adoptRelaySpeech(connection.speechLanguages);
@@ -1215,10 +1217,22 @@ class RelayStore {
     this.emitConnections();
   }
 
+  private applyAppDeployment(connection: RelayConnection, report: unknown): void {
+    connection.appDeploy = normalizeAppDeployment(report);
+    if (connection.status !== 'connected' || !report || typeof report !== 'object' || !('configured' in report)) return;
+    const { id, label } = connection.relay;
+    const { origin, configured } = connection.appDeploy;
+    if (origin === location.origin) {
+      if (configured && connection.capabilities.includes('app_deploy')) saveAppOwner({ id, label });
+      return;
+    }
+    if (readAppOwner()?.id === id) saveAppOwner(null);
+  }
+
   private handleAppDeployStatus(relayId: string, message: Record<string, any>): void {
     const connection = this.connectionsValue.get(relayId);
     if (!connection) return;
-    connection.appDeploy = normalizeAppDeployment(message.app_deploy);
+    this.applyAppDeployment(connection, message.app_deploy);
     this.emitConnections();
   }
 
@@ -1944,7 +1958,7 @@ class RelayStore {
       expected_origin: location.origin,
     }, 30_000);
     if (result.data?.app_deploy && connection === this.connectionsValue.get(relayId)) {
-      connection.appDeploy = normalizeAppDeployment(result.data.app_deploy);
+      this.applyAppDeployment(connection, result.data.app_deploy);
       this.emitConnections();
     }
   }
