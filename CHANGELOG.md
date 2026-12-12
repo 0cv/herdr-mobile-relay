@@ -22,6 +22,12 @@ project follows [Semantic Versioning](https://semver.org/).
   or removing a service to see where the switch moved. Your Pi profiles keep
   their settings.
 
+### Fixed
+
+- In Rex and herdr-app, when one agent starts a different agent, the phone
+  keeps showing the original agent's Conversation instead of switching to
+  the wrong log or saying it is unavailable.
+
 ## [0.29.4] - 2026-12-11
 
 ### Fixed

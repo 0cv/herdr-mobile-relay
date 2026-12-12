@@ -88,11 +88,12 @@ func (c *Client) pane(t terminal) herdr.Pane {
 	}
 	if t.Foreground != nil {
 		p.ForegroundCwd = t.Foreground.Cwd
-		if t.Foreground.PID > 0 && t.Labels[SessionPIDLabel] == strconv.Itoa(t.Foreground.PID) {
-			p.Session.Value = t.Labels[SessionLabel]
-		}
 		if p.Agent == "" && agentkind.Of(t.Foreground.Name) != "" {
 			p.Agent = t.Foreground.Name
+		}
+		kind := agentkind.SessionHook(p.Agent)
+		if kind != "" && t.Foreground.PID > 0 && t.Labels[sessionPIDLabelPrefix+kind] == strconv.Itoa(t.Foreground.PID) {
+			p.Session.Value = t.Labels[sessionLabelPrefix+kind]
 		}
 	}
 	return p

@@ -13,6 +13,7 @@ import (
 )
 
 func TestReportTransport(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "")
 	for _, mode := range []string{"success", "get error", "unrelated pid", "no foreground", "label error", "bad hello"} {
 		t.Run(mode, func(t *testing.T) {
 			root, err := os.MkdirTemp("/tmp", "as-")
@@ -100,7 +101,7 @@ func TestReportTransport(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			if mode == "success" || mode == "label error" {
-				if len(labels) != 2 || labels["herdr-mobile-relay.session"] != "abc" || labels["herdr-mobile-relay.pid"] != strconv.Itoa(os.Getppid()) {
+				if len(labels) != 2 || labels["herdr-mobile-relay.session.codex"] != "abc" || labels["herdr-mobile-relay.pid.codex"] != strconv.Itoa(os.Getppid()) {
 					t.Fatalf("labels: %v", labels)
 				}
 			} else if labels != nil {

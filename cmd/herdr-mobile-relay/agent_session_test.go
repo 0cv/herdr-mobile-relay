@@ -11,6 +11,11 @@ import (
 )
 
 func TestAgentSessionStdout(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("REX_BLOCK", "")
+	t.Setenv("REX_SERVER", "")
+	t.Setenv("CURSOR_VERSION", "")
+	t.Setenv("CODEX_THREAD_ID", "")
 	for _, agent := range []string{"agy", "claude", "codex", "cursor", "omp", "opencode", "qoder", "unknown"} {
 		for _, scenario := range []string{"success", "outside", "no socket", "invalid", "missing id", "oversized", "read error", "timeout", "lookup failure", "ancestry", "report failure", "extra args"} {
 			t.Run(agent+"/"+scenario, func(t *testing.T) {
@@ -139,7 +144,7 @@ func TestAgentSessionStdout(t *testing.T) {
 				if agent != "unknown" && (scenario == "success" || scenario == "report failure") {
 					select {
 					case params := <-labels:
-						if params["terminal"] != "t1" || params["labels"].(map[string]any)["herdr-mobile-relay.session"] != "abc" {
+						if params["terminal"] != "t1" || params["labels"].(map[string]any)["herdr-mobile-relay.session."+agent] != "abc" {
 							t.Fatal(params)
 						}
 					default:

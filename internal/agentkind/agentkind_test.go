@@ -36,6 +36,18 @@ func TestOfResolvesEveryAlias(t *testing.T) {
 	}
 }
 
+func TestSessionHook(t *testing.T) {
+	for name, want := range map[string]string{
+		"Claude Code": Claude, "codexcli": Codex, "Cursor Agent": Cursor, "qodercli": Qoder,
+		"Antigravity": Agy, "Oh My Pi": OMP, "OpenCode": OpenCode,
+		"pi": "", "pi-coding-agent": "", "Hermes": "", "Grok": "", "Kimi": "", "shell": "",
+	} {
+		if got := SessionHook(name); got != want {
+			t.Errorf("SessionHook(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestOfRejectsUnknownNames(t *testing.T) {
 	for _, name := range []string{"", "  ", "shell", "claude-extra", "my-claude", "pi-extra", "devin"} {
 		if got := Of(name); got != "" {
