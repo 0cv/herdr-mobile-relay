@@ -13,6 +13,10 @@ project follows [Semantic Versioning](https://semver.org/).
 - **Settings → Updates** names the relay that publishes the app and explains
   why an update is blocked. Manual update help now includes commands for Rex
   and herdr-app.
+- You can remove the Herdr TUI relay without losing your Rex or herdr-app
+  pairings or downloaded speech voices. If another service is installed,
+  setup asks you to move app publishing before removing the publisher's
+  Tailscale path, stable tunnel or TUI relay.
 
 ### Changed
 

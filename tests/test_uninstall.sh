@@ -6,7 +6,7 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/herdr-uninstall-test.XXXXXX")"
 trap 'status=$?; rm -rf "$WORK_DIR"; exit $status' EXIT
 SCRIPT_DIR="$WORK_DIR/relay"
 mkdir -p "$SCRIPT_DIR"
-cp "$REPO_DIR/relay/uninstall.sh" "$REPO_DIR/relay/common.sh" "$REPO_DIR/relay/uninstall-systemd-user-service.sh" "$SCRIPT_DIR/"
+cp "$REPO_DIR"/relay/{uninstall,common,uninstall-systemd-user-service,service,tailscale-off}.sh "$SCRIPT_DIR/"
 FAKE_BIN="$WORK_DIR/bin"
 mkdir -p "$FAKE_BIN"
 cat > "$FAKE_BIN/systemctl" <<'EOF'
@@ -16,7 +16,11 @@ exit 0
 EOF
 cat > "$FAKE_BIN/herdr" <<'EOF'
 #!/bin/sh
-test "$*" = "plugin uninstall herdr-mobile-relay.events"
+case "$*" in
+    'plugin config-dir herdr-mobile-relay.events') printf '%s\n' "${PLUGIN_DIR:-}" ;;
+    'plugin uninstall herdr-mobile-relay.events') echo "$*" >> "$HOME/plugin.log"; test "${FAIL_PLUGIN:-}" != 1 ;;
+    *) exit 1 ;;
+esac
 EOF
 cat > "$FAKE_BIN/uname" <<'EOF'
 #!/bin/sh
@@ -141,7 +145,7 @@ for order in backend-first tui-first; do
         if printf 'y\n' | bash "$SCRIPT_DIR/uninstall.sh" > "$WORK_DIR/refused" 2>&1; then
             echo "TUI uninstall removed a shared release" >&2; exit 1
         fi
-        grep -q 'shared release' "$WORK_DIR/refused"
+        grep -q 'HERDR_PLUGIN_CONFIG_DIR or HERDR_RELAY_ENV' "$WORK_DIR/refused"
         rm "$XDG_CONFIG_HOME/herdr-mobile-relay-$backend/relay.env"
     fi
     printf 'y\n' | HERDR_RELAY_BACKEND="$backend" bash "$SCRIPT_DIR/uninstall.sh" > "$WORK_DIR/core-uninstall"
@@ -155,4 +159,105 @@ for order in backend-first tui-first; do
     test ! -e "$HERDR_RELEASE_ROOT"
 done
 done
+export HOME="$WORK_DIR/partial" HERDR_RELAY_BACKEND=herdr HERDR_RELAY_BIN="$FAKE_BIN/relay"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" HERDR_RELEASE_ROOT="$HOME/releases"
+units="$HOME/.config/systemd/user"
+unit="$units/herdr-mobile-relay.service"
+rex="$XDG_CONFIG_HOME/herdr-mobile-relay-rex"
+config="$HOME/custom plugin"
+cache="$XDG_CACHE_HOME/herdr-mobile-relay"
+link="$HOME/.local/bin/herdr-mobile-relay"
+mkdir -p "$units" "$rex" "$HERDR_RELEASE_ROOT" "$HOME/.local/bin" "$cache/speech" "$config"
+ln -s "$HERDR_RELEASE_ROOT/herdr-mobile-relay" "$link"
+touch "$HERDR_RELEASE_ROOT/herdr-mobile-relay"
+printf 'Rex service\n' > "$units/herdr-mobile-relay-rex.service"
+printf 'HERDR_RELAY_TOKEN=paired\n' > "$rex/relay.env"
+printf 'voice\n' > "$cache/speech/voice"
+touch "$cache/unknown"
+mark_dir() {
+    mkdir -p "$1"
+    printf 'product=herdr-mobile-relay\nroot=%s\n' "$(cd "$1" && pwd -P)" > "$1/.herdr-mobile-relay-installation"
+    chmod 600 "$1/.herdr-mobile-relay-installation"
+}
+mark_dir "$config"
+mark_dir "$cache"
+printf 'Environment="HERDR_RELAY_ENV=%s/relay.env"\n' "$config" > "$unit"
+cp "$unit" "$WORK_DIR/unit"
+: > "$FAKE_LOG"
+refuse_tui() {
+    cp -R "$config" "$WORK_DIR/before"
+    if bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/refused" 2>&1; then
+        echo "expected refusal: $1" >&2; exit 1
+    fi
+    grep -Fq "$1" "$WORK_DIR/refused"
+    diff -r "$config" "$WORK_DIR/before"
+    rm -r "$WORK_DIR/before"
+    cmp "$unit" "$WORK_DIR/unit"
+    test ! -s "$FAKE_LOG"
+    test ! -e "$HOME/plugin.log"
+}
+printf 'HERDR_APP_DEPLOY_ORIGIN=https://app.example.test\nHERDR_CLOUDFLARE_PAGES_PROJECT=phone\nCLOUDFLARE_API_TOKEN=secret\nCLOUDFLARE_ACCOUNT_ID=account\n' > "$config/relay.env"
+printf 'HERDR_TAILSCALE_PORT=8443\n' >> "$config/relay.env"
+refuse_tui 'Cloudflare → Configure App Deployment'
+grep -v '^HERDR_TAILSCALE_PORT=' "$config/relay.env" >> "$rex/relay.env"
+cp "$rex/relay.env" "$WORK_DIR/paired"
+printf 'HERDR_TAILSCALE_PORT=8443\n' > "$config/relay.env"
+refuse_tui 'Tailscale → Turn Always on Tailscale Off'
+bash "$SCRIPT_DIR/tailscale-off.sh" > "$WORK_DIR/off"
+grep -q 'tailscale off --port 8443' "$FAKE_LOG"
+test ! -e "$unit"
+HERDR_PLUGIN_CONFIG_DIR="$config" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/removed"
+test ! -e "$config"
+grep -Fxq 'plugin uninstall herdr-mobile-relay.events' "$HOME/plugin.log"
+rm "$HOME/plugin.log"
+: > "$FAKE_LOG"
+mark_dir "$config"
+cp "$WORK_DIR/unit" "$unit"
+touch "$config/stable-setup.json"
+refuse_tui 'Cloudflare → Remove Stable Tunnel'
+rm "$config/stable-setup.json"
+printf 'CLOUDFLARED_CONFIG=recorded\n' > "$config/relay.env"
+refuse_tui 'Cloudflare → Remove Stable Tunnel'
+rm "$config/relay.env"
+mkdir "$cache"/{conversation-history,claude-history,uploads,audit}
+touch "$cache"/{activity.jsonl,triage-state.json,triage-state.json.tmp,.activity.jsonl.1.tmp}
+bash "$SCRIPT_DIR/uninstall.sh" <<< n > "$WORK_DIR/cancel"
+grep -q 'Cancelled' "$WORK_DIR/cancel"
+cmp "$unit" "$WORK_DIR/unit"
+bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/removed"
+test ! -e "$config"
+test ! -e "$unit"
+for entry in conversation-history claude-history uploads audit activity.jsonl triage-state.json triage-state.json.tmp .activity.jsonl.1.tmp; do
+    test ! -e "$cache/$entry"
+done
+if HERDR_PLUGIN_CONFIG_DIR="$cache" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/refused" 2>&1; then exit 1; fi
+mark_dir "$HOME/linked"
+touch "$HOME/linked/keep"
+ln -s "$HOME/linked" "$config"
+HERDR_PLUGIN_CONFIG_DIR="$config/" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/removed"
+test ! -L "$config"
+test -f "$HOME/linked/keep"
+mkdir "$config"
+touch "$config/keep"
+if HERDR_PLUGIN_CONFIG_DIR="$config" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/refused" 2>&1; then exit 1; fi
+grep -q 'HERDR_PLUGIN_CONFIG_DIR or HERDR_RELAY_ENV' "$WORK_DIR/refused"
+test -f "$config/keep"
+mark_dir "$config"
+PLUGIN_DIR="$config" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/removed"
+test ! -e "$config"
+mark_dir "$config"
+if FAIL_PLUGIN=1 HERDR_PLUGIN_CONFIG_DIR="$config" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/manual" 2>&1; then exit 1; fi
+grep -Fq 'herdr plugin uninstall herdr-mobile-relay.events' "$WORK_DIR/manual"
+mark_dir "$config"
+rm "$FAKE_BIN/herdr"
+PATH="$FAKE_BIN:/usr/bin:/bin" HERDR_RELAY_ENV="$config/relay.env" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/manual"
+grep -Fq 'herdr plugin uninstall herdr-mobile-relay.events' "$WORK_DIR/manual"
+test ! -e "$config"
+test -L "$link"
+test -f "$link"
+test -f "$cache/.herdr-mobile-relay-installation"
+test -f "$cache/unknown"
+grep -Fxq voice "$cache/speech/voice"
+grep -Fxq 'Rex service' "$units/herdr-mobile-relay-rex.service"
+cmp "$rex/relay.env" "$WORK_DIR/paired"
 echo "uninstall shell tests passed"

@@ -494,6 +494,49 @@ relay_service_file() {
     esac
 }
 
+other_relay_installed() {
+    local suffix
+    for suffix in '' -hc -rex; do
+        [ "$suffix" != "$RELAY_INSTANCE_SUFFIX" ] || continue
+        if [ -f "$HOME/Library/LaunchAgents/com.herdr-mobile-relay$suffix.service.plist" ] ||
+            [ -f "$HOME/.config/systemd/user/herdr-mobile-relay$suffix.service" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+guard_deployment_owner() {
+    local env_file service_env origin
+    other_relay_installed || return 0
+    service_env="$(installed_service_env_file)" || return 1
+    for env_file in "$service_env" "$1"; do
+        [ -f "$env_file" ] || continue
+        if [ ! -r "$env_file" ]; then
+            echo "Cannot check deployment settings in $env_file" >&2
+            return 1
+        fi
+        origin="$(env_file_value "$env_file" HERDR_APP_DEPLOY_ORIGIN)" || return 1
+        if [ -n "$origin" ]; then
+            echo "This relay publishes the phone app. Run Cloudflare → Configure App Deployment on another relay first." >&2
+            return 1
+        fi
+        [ "$env_file" != "$1" ] || break
+    done
+}
+
+teardown_env_file() {
+    local script_dir="$1" env_file="${HERDR_RELAY_ENV:-}"
+    if [ -z "$env_file" ]; then
+        env_file="${HERDR_PLUGIN_CONFIG_DIR:-}/relay.env"
+        if [ -z "${HERDR_PLUGIN_CONFIG_DIR:-}" ] || [ ! -f "$env_file" ]; then
+            env_file="$script_dir/.env"
+        fi
+    fi
+    guard_deployment_owner "$env_file" || return 1
+    relay_env_file "$script_dir"
+}
+
 relay_transport() {
     local env_file="$1"
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Full uninstall: remove the relay binary, releases, config, cache, and service.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -7,16 +6,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
+TUI_ONLY=false
+FULL_UNINSTALL=false
 if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
     load_relay_env "$HERDR_RELAY_ENV"
+elif other_relay_installed; then
+    TUI_ONLY=true
 else
-    for backend in hc rex; do
-        if [ -f "$HOME/Library/LaunchAgents/com.herdr-mobile-relay-$backend.service.plist" ] ||
-            [ -f "$HOME/.config/systemd/user/herdr-mobile-relay-$backend.service" ]; then
-            echo "Uninstall HERDR_RELAY_BACKEND=$backend first; it still needs the shared release and CLI." >&2
-            exit 1
-        fi
-    done
+    FULL_UNINSTALL=true
 fi
 
 RELEASE_ROOT="$(relay_release_root)"
@@ -48,7 +45,27 @@ resolve_cache_dir() {
     printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/$RELAY_INSTANCE_NAME"
 }
 
-CONFIG_DIR="$(resolve_config_dir)"
+resolve_tui_env() {
+    local recorded plugin_dir
+    if [ -n "${HERDR_RELAY_ENV:-}" ]; then
+        printf '%s\n' "$HERDR_RELAY_ENV"
+        return
+    fi
+    if [ -n "${HERDR_PLUGIN_CONFIG_DIR:-}" ]; then
+        printf '%s/relay.env\n' "$HERDR_PLUGIN_CONFIG_DIR"
+        return
+    fi
+    recorded="$(installed_service_env_file)" || return 1
+    if [ -n "$recorded" ]; then
+        printf '%s\n' "$recorded"
+        return
+    fi
+    command -v herdr >/dev/null 2>&1 || return 1
+    plugin_dir="$(herdr plugin config-dir herdr-mobile-relay.events)" || return 1
+    [ -n "$plugin_dir" ] || return 1
+    printf '%s/relay.env\n' "$plugin_dir"
+}
+
 CACHE_DIR="$(resolve_cache_dir)"
 
 # Canonicalize a path, resolving symlinks. Returns empty if path does not exist.
@@ -181,24 +198,66 @@ safe_remove_bin_link() {
 
 # Validate every directory before stopping the service. A bad custom/XDG path
 # must fail without disrupting a healthy installation.
-if [ "$HERDR_RELAY_BACKEND" = herdr ]; then
-    preflight_removal_target "$RELEASE_ROOT" "releases"
+if $TUI_ONLY; then
+    ENV_FILE="$(resolve_tui_env)" || ENV_FILE=""
+    CONFIG_DIR="$(dirname "$ENV_FILE")"
+    if [ -z "$ENV_FILE" ] || [ ! -d "$CONFIG_DIR" ] ||
+        [ "$CONFIG_DIR" -ef "$CACHE_DIR" ] || [ "$CONFIG_DIR" -ef "$RELEASE_ROOT" ] ||
+        ! verify_removal_target "$(canonicalize "$CONFIG_DIR")" config/state; then
+        echo "Cannot verify the TUI config directory. Set HERDR_PLUGIN_CONFIG_DIR or HERDR_RELAY_ENV." >&2
+        exit 1
+    fi
+    guard_deployment_owner "$ENV_FILE"
+    assert_service_env_matches "$ENV_FILE"
+    recorded_backend="$(env_file_value "$ENV_FILE" HERDR_RELAY_BACKEND)"
+    if [ -n "$recorded_backend" ] && [ "$recorded_backend" != herdr ]; then
+        echo "Refusing to remove another relay's configuration: $CONFIG_DIR" >&2
+        exit 1
+    fi
+    action=""
+    if [ -n "$(env_file_value "$ENV_FILE" HERDR_TAILSCALE_PORT)" ]; then
+        action="Tailscale → Turn Always on Tailscale Off"
+    elif [ -e "$CONFIG_DIR/stable-setup.json" ] || [ -n "$(env_file_value "$ENV_FILE" CLOUDFLARED_CONFIG)" ]; then
+        action="Cloudflare → Remove Stable Tunnel"
+    fi
+    if [ -n "$action" ]; then
+        echo "Run $action first." >&2
+        printf 'After teardown, rerun uninstall with HERDR_RELAY_ENV=%q\n' "$ENV_FILE" >&2
+        exit 1
+    fi
+else
+    CONFIG_DIR="$(resolve_config_dir)"
+    ENV_FILE="${HERDR_RELAY_ENV:-$CONFIG_DIR/relay.env}"
+    if $FULL_UNINSTALL; then
+        preflight_removal_target "$RELEASE_ROOT" "releases"
+    fi
+    preflight_removal_target "$CONFIG_DIR" "config/state"
 fi
-preflight_removal_target "$CONFIG_DIR" "config/state"
 preflight_removal_target "$CACHE_DIR" "cache"
 
-echo "Herdr Mobile Relay — full uninstall"
+if $TUI_ONLY; then
+    echo "Remove only the Herdr TUI relay"
+    echo "Keep the shared release, CLI, agent hooks, Pi extension, speech files and other relays and pairings."
+else
+    echo "Herdr Mobile Relay — full uninstall"
+fi
 echo ""
 echo "This will remove:"
 echo "  Service:      $RELAY_SYSTEMD_LABEL (systemd/launchd)"
-if [ "$HERDR_RELAY_BACKEND" = herdr ]; then
+if $TUI_ONLY; then
+    echo "  Herdr plugin registration (if Herdr is available)"
+elif $FULL_UNINSTALL; then
     echo "  Releases:     $RELEASE_ROOT"
     echo "  Binary link:  $BIN_LINK"
 else
     echo "  Shared release, CLI, plugin, Pi extension and hooks will be kept."
 fi
 echo "  Config/state: $CONFIG_DIR"
-echo "  Cache:        $CACHE_DIR"
+if $TUI_ONLY; then
+    echo "  TUI cache entries only in: $CACHE_DIR"
+else
+    echo "  Cache:        $CACHE_DIR"
+fi
 echo ""
 read -r -p "Continue? [y/N] " choice
 case "$choice" in
@@ -208,8 +267,10 @@ esac
 
 echo ""
 
-ENV_FILE="${HERDR_RELAY_ENV:-$CONFIG_DIR/relay.env}"
-TAILSCALE_PORT="$(env_file_value "$ENV_FILE" HERDR_TAILSCALE_PORT)"
+TAILSCALE_PORT=""
+if ! $TUI_ONLY; then
+    TAILSCALE_PORT="$(env_file_value "$ENV_FILE" HERDR_TAILSCALE_PORT)"
+fi
 if [ -n "$TAILSCALE_PORT" ]; then
     PORT="$(env_file_value "$ENV_FILE" HERDR_RELAY_PORT)"
     if ! "$(relay_binary)" tailscale off --port "$TAILSCALE_PORT" --relay-port "${PORT:-$RELAY_DEFAULT_PORT}"; then
@@ -219,32 +280,15 @@ fi
 export HERDR_TAILSCALE_FULL_UNINSTALL=1
 
 # Stop and remove the service — must succeed before deleting files.
-service_stopped=false
-case "$(uname -s)" in
-    Darwin)
-        if [ -f "$SCRIPT_DIR/uninstall-service.sh" ]; then
-            if bash "$SCRIPT_DIR/uninstall-service.sh"; then
-                service_stopped=true
-            fi
-        else
-            service_stopped=true
-        fi
-        ;;
-    Linux)
-        if [ -f "$SCRIPT_DIR/uninstall-systemd-user-service.sh" ]; then
-            if bash "$SCRIPT_DIR/uninstall-systemd-user-service.sh"; then
-                service_stopped=true
-            fi
-        else
-            service_stopped=true
-        fi
-        ;;
-    *)
-        service_stopped=true
-        ;;
-esac
+service_script=""
+if ! $TUI_ONLY || [ -f "$(relay_service_file)" ]; then
+    case "$(uname -s)" in
+        Darwin) service_script="$SCRIPT_DIR/uninstall-service.sh" ;;
+        Linux) service_script="$SCRIPT_DIR/uninstall-systemd-user-service.sh" ;;
+    esac
+fi
 
-if [ "$service_stopped" != "true" ]; then
+if [ -f "$service_script" ] && ! bash "$service_script"; then
     echo "" >&2
     echo "ERROR: Service uninstall failed. The relay may still be running." >&2
     echo "Stop it manually before removing files:" >&2
@@ -286,7 +330,7 @@ case "$(uname -s)" in
         ;;
 esac
 
-if [ "$HERDR_RELAY_BACKEND" = herdr ]; then
+if $FULL_UNINSTALL; then
     safe_remove_bin_link "$BIN_LINK"
     safe_remove_dir "$RELEASE_ROOT" "releases"
 fi
@@ -294,11 +338,18 @@ fi
 # Remove config/state (push subscriptions, VAPID keys, tokens, update state)
 safe_remove_dir "$CONFIG_DIR" "config/state"
 
-# Remove cache and history
-safe_remove_dir "$CACHE_DIR" "cache"
-
-echo ""
-echo "Herdr Mobile Relay has been uninstalled."
+if $TUI_ONLY; then
+    if [ -d "$CACHE_DIR" ] && [ ! -L "$CACHE_DIR" ]; then
+        verify_removal_target "$(canonicalize "$CACHE_DIR")" cache
+        rm -rf "$CACHE_DIR"/{conversation-history,claude-history,uploads,audit}
+        rm -f "$CACHE_DIR"/{triage-state.json,triage-state.json.tmp,activity.jsonl} "$CACHE_DIR"/.activity.jsonl.*.tmp
+    fi
+    echo "Herdr TUI relay removed. Other relays were kept."
+else
+    safe_remove_dir "$CACHE_DIR" "cache"
+    echo ""
+    echo "Herdr Mobile Relay has been uninstalled."
+fi
 if [ "$HERDR_RELAY_BACKEND" != herdr ]; then
     exit 0
 fi

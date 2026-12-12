@@ -85,6 +85,10 @@ restored.
 
 ## Teardown
 
+With another relay service installed, **Cloudflare → Remove Stable Tunnel**
+stops before making changes if this relay publishes the phone app. Run
+**Cloudflare → Configure App Deployment** on the other relay first.
+
 Run `stable-teardown` before uninstall if its Cloudflare resources should also
 be removed. After the explicit `teardown` confirmation, it removes the service,
 tunnel, config, credentials, and matching local config pointer recorded in the

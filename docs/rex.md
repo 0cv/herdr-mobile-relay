@@ -38,6 +38,28 @@ or remove its stable tunnel from the menu, then run
 `HERDR_RELAY_BACKEND=rex bash relay/uninstall.sh`. This keeps the shared
 release and other relays. Remove Rex before uninstalling the shared release.
 
+## Remove only the Herdr TUI relay
+
+With a Rex or herdr-app service installed, you can remove just the TUI relay.
+If it uses a custom configuration, keep `HERDR_PLUGIN_CONFIG_DIR` or
+`HERDR_RELAY_ENV` set through teardown and any uninstall retry.
+
+1. If the TUI relay publishes the phone app, move that role to the other relay
+   with **Cloudflare → Configure App Deployment**.
+2. On the TUI relay, choose **Tailscale → Turn Always on Tailscale Off** or
+   **Cloudflare → Remove Stable Tunnel**, whichever applies.
+3. Use the Herdr plugin's `uninstall` action or run
+   `HERDR_RELAY_BACKEND=herdr bash ~/.local/share/herdr-mobile-relay/current/relay/uninstall.sh`
+   and confirm.
+4. Remove the old TUI relay from the phone's relay list.
+
+This removes the TUI service, its settings, state and cache entries, and the
+Herdr plugin registration. If Herdr is unavailable, run the printed command
+later to unregister the plugin. The shared release, `herdr-mobile-relay`
+command, agent hooks, Pi extension, speech engine and voices, other relays and
+their phone pairings stay in place. With only the TUI relay installed, the
+same action still runs a full uninstall.
+
 ## Socket and local state
 
 Set `REX_SERVER` to a `unix://` URL before setup to select a different socket.

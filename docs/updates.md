@@ -177,6 +177,11 @@ the new one. If it can't clear the old settings, run **Configure App Deployment*
 again on the new owner. If it cleared them but couldn't restart the old
 service, restart that service.
 
+While another relay service is installed, turning off Tailscale, removing a
+stable tunnel or uninstalling the TUI relay stops before making changes if
+the selected relay publishes the phone app, even if it's offline. Run
+**Cloudflare → Configure App Deployment** on another relay first.
+
 On the phone, **Settings → Updates** names the connected publisher. If the
 app is behind and no relay can publish it from this phone, Settings shows
 the setup menu command and explains whether the last known owner is disconnected,
@@ -216,6 +221,11 @@ without being asked, or `false` to refuse. Otherwise it names the credential to
 set and offers to take a different origin.
 
 ## Release checks and app reloads
+
+Removing the TUI relay deletes its private GitHub token file with its
+configuration. Moving app deployment doesn't copy the token. Without a token
+of its own, a herdr-app or Rex relay checks releases unauthenticated, subject
+to GitHub's lower API rate limits.
 
 Release checks use the GitHub API. When an unauthenticated request is rate
 limited, they fall back to the public `releases/latest` redirect for the stable

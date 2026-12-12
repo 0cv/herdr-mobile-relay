@@ -258,8 +258,10 @@ phone. The core computer's label gets " (core)" automatically.
 **Prefix every table command with `HERDR_RELAY_BACKEND=hc`.** Turn off Tailscale
 or tear down the stable Cloudflare tunnel before removing the service. Full
 core uninstall preserves the shared release, CLI, TUI plugin, Pi extension and
-agent hooks. Full TUI uninstall refuses while the core service remains installed;
-remove core first.
+agent hooks.
+
+To remove only the Herdr TUI relay while the core service stays installed, follow
+[Remove only the Herdr TUI relay](rex.md#remove-only-the-herdr-tui-relay).
 
 WebRTC gateway transport is refused on core, and the Herdr plugin's build and
 pane launchers are TUI-only.

@@ -54,6 +54,11 @@ after you confirm. Before selecting another transport, choose **Tailscale → Tu
 Always on Tailscale Off**; switching away from Tailscale is not automatic. If
 already configured, choose **Tailscale → Choose Phone App and Show QR** rather
 than repeating setup.
+
+With another relay service installed, **Tailscale → Turn Always on Tailscale Off**
+stops before making changes if this relay publishes the phone app. Run
+**Cloudflare → Configure App Deployment** on the other relay first.
+
 Setup refuses a conflicting Serve port and reuses a matching background route; removal touches only this
 relay's mapped HTTPS port, never other Serve ports or Funnel. If Serve removal
 fails (including when the CLI is missing), the selection stays and the mapping

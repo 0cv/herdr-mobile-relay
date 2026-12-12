@@ -287,7 +287,19 @@ for entry in 'stable-setup.sh' 'gateway-deploy.sh' 'plugin-choose-transport.sh t
     assert_absent . "$FAKE_LOG"
 done
 
+unit="$HOME/.config/systemd/user/herdr-mobile-relay.service"
+sibling="$HOME/.config/systemd/user/herdr-mobile-relay-rex.service"
+touch "$sibling"
+printf 'HERDR_APP_DEPLOY_ORIGIN=https://app.example.test\nCLOUDFLARE_API_TOKEN=secret\n' >> "$HERDR_RELAY_ENV"
+cp "$HERDR_RELAY_ENV" "$WORK/owner"
+cp "$unit" "$WORK/unit"
 : > "$FAKE_LOG"
+if run tailscale-off.sh; then echo 'deployment owner lost Serve' >&2; exit 1; fi
+grep -Fq 'Cloudflare → Configure App Deployment' "$WORK/out"
+cmp "$HERDR_RELAY_ENV" "$WORK/owner"
+cmp "$unit" "$WORK/unit"
+assert_absent . "$FAKE_LOG"
+rm "$sibling"
 (FAIL_OFF=1 run tailscale-off.sh) && { echo 'failed off accepted' >&2; exit 1; }
 grep -q 'tailscale serve --https=8443 off' "$WORK/out"
 grep -q 'exit 5' "$WORK/out"
@@ -298,7 +310,8 @@ grep -q 'mapping may remain, selection kept' "$WORK/out"
 grep -q '^HERDR_TAILSCALE_PORT=' "$HERDR_RELAY_ENV"
 run tailscale-off.sh
 assert_absent '^HERDR_TAILSCALE_PORT=' "$HERDR_RELAY_ENV"
-printf "HERDR_TAILSCALE_PORT='8443'\n" >> "$HERDR_RELAY_ENV"
+grep -q '^CLOUDFLARE_API_TOKEN=secret' "$HERDR_RELAY_ENV"
+cp "$WORK/selected" "$HERDR_RELAY_ENV"
 for failure in MISSING_CLI HERDR_TAILSCALE_BIN; do
     : > "$FAKE_LOG"
     if (export "$failure=1"; run tailscale-off.sh); then
