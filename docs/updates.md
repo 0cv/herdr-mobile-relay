@@ -178,8 +178,8 @@ again on the new owner. If it cleared them but couldn't restart the old
 service, restart that service.
 
 While another relay service is installed, turning off Tailscale, removing a
-stable tunnel or uninstalling the TUI relay stops before making changes if
-the selected relay publishes the phone app, even if it's offline. Run
+stable tunnel or uninstalling a relay stops before making changes if the
+selected relay publishes the phone app, even if it's offline. Run
 **Cloudflare → Configure App Deployment** on another relay first.
 
 On the phone, **Settings → Updates** names the connected publisher. If the

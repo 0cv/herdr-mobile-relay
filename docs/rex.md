@@ -47,7 +47,8 @@ If it uses a custom configuration, keep `HERDR_PLUGIN_CONFIG_DIR` or
 1. If the TUI relay publishes the phone app, move that role to the other relay
    with **Cloudflare → Configure App Deployment**.
 2. On the TUI relay, choose **Tailscale → Turn Always on Tailscale Off** or
-   **Cloudflare → Remove Stable Tunnel**, whichever applies.
+   **Cloudflare → Remove Stable Tunnel**, whichever applies. A tunnel you
+   configured yourself, outside setup, stays in your Cloudflare account.
 3. Use the Herdr plugin's `uninstall` action or run
    `HERDR_RELAY_BACKEND=herdr bash ~/.local/share/herdr-mobile-relay/current/relay/uninstall.sh`
    and confirm.
