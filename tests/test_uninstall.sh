@@ -181,7 +181,11 @@ for order in installed offline; do
     test ! -e "$XDG_CACHE_HOME/herdr-mobile-relay-$backend"
     grep -Fx 'TUI env sentinel' "$XDG_CONFIG_HOME/herdr-mobile-relay/keep"
     grep -Fq "$XDG_CONFIG_HOME/herdr-mobile-relay/relay.env" "$unit"
-    if grep -q 'Removing Herdr plugin' "$WORK_DIR/core-uninstall"; then exit 1; fi
+    case "$backend" in
+        rex) grep -Fxq 'Remove only the Rex relay' "$WORK_DIR/core-uninstall" ;;
+        hc) grep -Fxq 'Remove only the herdr-core relay' "$WORK_DIR/core-uninstall" ;;
+    esac
+    if grep -Eq 'Removing Herdr plugin|full uninstall' "$WORK_DIR/core-uninstall"; then exit 1; fi
     printf 'y\n' | bash "$SCRIPT_DIR/uninstall.sh" > /dev/null
     test ! -e "$HERDR_RELEASE_ROOT"
 done
@@ -206,6 +210,16 @@ mark_dir() {
     printf 'product=herdr-mobile-relay\nroot=%s\n' "$(cd "$1" && pwd -P)" > "$1/.herdr-mobile-relay-installation"
     chmod 600 "$1/.herdr-mobile-relay-installation"
 }
+mark_dir "$rex"
+mark_dir "$HOME/custom-rex"
+printf 'HERDR_RELAY_BACKEND=rex\n' > "$HOME/custom-rex/relay.env"
+write_unit "$units/herdr-mobile-relay-rex.service" "$HOME/custom-rex"
+HERDR_RELAY_BACKEND=rex HERDR_RELAY_ENV="$rex/relay.env" refuse_uninstall 'different relay configuration'
+HERDR_RELAY_BACKEND=rex bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/removed"
+test ! -e "$HOME/custom-rex"
+test ! -e "$units/herdr-mobile-relay-rex.service"
+grep -Fxq 'HERDR_RELAY_TOKEN=paired' "$rex/relay.env"
+write_unit "$units/herdr-mobile-relay-rex.service" "$rex"
 mark_dir "$config"
 mark_dir "$cache"
 write_unit "$unit" "$config"
@@ -243,8 +257,12 @@ touch "$config/stable-setup.json"
 refuse_uninstall 'Cloudflare → Remove Stable Tunnel'
 mv "$config/stable-setup.json" "$HOME/custom-state.json"
 HERDR_STABLE_STATE_FILE="$HOME/custom-state.json" refuse_uninstall 'Cloudflare → Remove Stable Tunnel'
-printf 'manual tunnel\n' > "$HOME/manual.yml"
 printf "CLOUDFLARED_CONFIG='%s/manual.yml'\n" "$HOME" > "$config/relay.env"
+printf 'credentials-file: "%s/credentials.json"\n' "$config" > "$HOME/manual.yml"
+printf 'tunnel secret\n' > "$config/credentials.json"
+refuse_uninstall 'Move the tunnel credentials and update credentials-file'
+mv "$config/credentials.json" "$HOME/credentials.json"
+printf 'credentials-file: credentials.json\n' > "$HOME/manual.yml"
 mkdir "$cache"/{conversation-history,claude-history,uploads,audit}
 touch "$cache"/{activity.jsonl,triage-state.json,triage-state.json.tmp,.activity.jsonl.1.tmp}
 bash "$SCRIPT_DIR/uninstall.sh" <<< n > "$WORK_DIR/cancel"
@@ -253,7 +271,8 @@ cmp "$unit" "$WORK_DIR/unit"
 bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/removed"
 grep -Fq 'stays in your Cloudflare account' "$WORK_DIR/removed"
 grep -Fq "$HOME/manual.yml" "$WORK_DIR/removed"
-grep -Fxq 'manual tunnel' "$HOME/manual.yml"
+grep -Fxq 'credentials-file: credentials.json' "$HOME/manual.yml"
+grep -Fxq 'tunnel secret' "$HOME/credentials.json"
 test ! -e "$config"
 test ! -e "$unit"
 for entry in conversation-history claude-history uploads audit activity.jsonl triage-state.json triage-state.json.tmp .activity.jsonl.1.tmp; do
@@ -300,4 +319,13 @@ test -f "$cache/unknown"
 grep -Fxq voice "$cache/speech/voice"
 grep -Fq "$rex/relay.env" "$units/herdr-mobile-relay-rex.service"
 cmp "$rex/relay.env" "$WORK_DIR/paired"
+export HOME="$WORK_DIR/explicit-full" HERDR_RELAY_BACKEND=herdr
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" HERDR_RELEASE_ROOT="$HOME/releases"
+mkdir -p "$HOME/.config/systemd/user"
+mark_dir "$HERDR_RELEASE_ROOT"
+mark_dir "$XDG_CONFIG_HOME/herdr-mobile-relay"
+printf 'default\n' > "$XDG_CONFIG_HOME/herdr-mobile-relay/keep"
+PATH="$FAKE_BIN:/usr/bin:/bin" HERDR_RELAY_ENV="$HOME/missing/relay.env" bash "$SCRIPT_DIR/uninstall.sh" <<< y > "$WORK_DIR/explicit-full.out"
+grep -Fxq default "$XDG_CONFIG_HOME/herdr-mobile-relay/keep"
+test ! -e "$HERDR_RELEASE_ROOT"
 echo "uninstall shell tests passed"

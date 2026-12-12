@@ -32,11 +32,6 @@ owner_origin() {
     "$(relay_binary)" normalize-origin --allow-loopback-http "$origin"
 }
 
-other_instance() {
-    unset HERDR_RELAY_ENV HERDR_RELAY_PORT HERDR_GATEWAY_URL
-    select_instance "$1"
-}
-
 find_owner() {
     local backend file origin
     SOURCE_ENV=""
@@ -51,7 +46,7 @@ find_owner() {
     fi
     for backend in herdr hc rex; do
         [ "$backend" != "$HERDR_RELAY_BACKEND" ] || continue
-        file="$(other_instance "$backend" && installed_service_env_file)"
+        file="$(backend_service_env_file "$backend")"
         [ -n "$file" ] || continue
         if [ ! -f "$file" ] || [ ! -r "$file" ]; then
             echo "Cannot check $backend service configuration: $file" >&2
@@ -372,7 +367,7 @@ write_settings() {
     printf "%s='%s'\n" \
         HERDR_APP_DEPLOY_ORIGIN "$APP_ORIGIN" \
         HERDR_CLOUDFLARE_PAGES_PROJECT "$PAGES_PROJECT" \
-        HERDR_CLOUDFLARE_PAGES_BRANCH main \
+        HERDR_CLOUDFLARE_PAGES_BRANCH "$PAGES_BRANCH" \
         HERDR_APP_DEPLOY_NPX "$NPX_BIN" \
         HERDR_APP_DEPLOY_NODE_DIR "$NODE_DIR" || return 1
     if "$token"; then printf "CLOUDFLARE_API_TOKEN='%s'\n" "$SOURCE_TOKEN" || return 1; fi
@@ -422,7 +417,7 @@ verify_destination() {
     ) || return 1
     [ "$(owner_origin "$ENV_FILE")" = "$APP_ORIGIN" ] &&
         [ "$(env_file_value "$ENV_FILE" HERDR_CLOUDFLARE_PAGES_PROJECT)" = "$PAGES_PROJECT" ] &&
-        [ "$(env_file_value "$ENV_FILE" HERDR_CLOUDFLARE_PAGES_BRANCH)" = main ] &&
+        [ "$(env_file_value "$ENV_FILE" HERDR_CLOUDFLARE_PAGES_BRANCH)" = "$PAGES_BRANCH" ] &&
         [ "$(env_file_value "$ENV_FILE" HERDR_APP_DEPLOY_NPX)" = "$NPX_BIN" ] &&
         [ "$(env_file_value "$ENV_FILE" HERDR_APP_DEPLOY_NODE_DIR)" = "$NODE_DIR" ] &&
         [ "$(env_file_value "$ENV_FILE" CLOUDFLARE_API_TOKEN)" = "${CLOUDFLARE_API_TOKEN:-}" ] &&
@@ -431,7 +426,8 @@ verify_destination() {
 }
 
 retire_source() (
-    other_instance "$SOURCE_BACKEND" || return 1
+    unset HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_PORT HERDR_GATEWAY_URL
+    select_instance "$SOURCE_BACKEND" || return 1
     local running=false
     if installed_relay_service_active; then running=true; fi
     if [ "$(owner_origin "$SOURCE_ENV")" != "$APP_ORIGIN" ] ||
@@ -447,8 +443,13 @@ retire_source() (
     fi
 )
 
-case "$NODE_DIR${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_ACCOUNT_ID:-}" in
-    *"'"*|*$'\n'*) echo 'Cannot safely store the Node path or credentials.' >&2; exit 1 ;;
+PAGES_BRANCH="$(env_file_value "$SOURCE_ENV" HERDR_CLOUDFLARE_PAGES_BRANCH)"
+if [ -z "$PAGES_BRANCH" ]; then
+    PAGES_BRANCH="$(env_file_value "$ENV_FILE" HERDR_CLOUDFLARE_PAGES_BRANCH)"
+fi
+PAGES_BRANCH="${PAGES_BRANCH:-main}"
+case "$NODE_DIR$PAGES_BRANCH${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_ACCOUNT_ID:-}" in
+    *"'"*|*$'\n'*) echo 'Cannot safely store the Node path, branch or credentials.' >&2; exit 1 ;;
 esac
 if [ "$(cksum "$ENV_FILE")" != "$initial_env" ]; then
     echo 'The destination changed during setup. Rerun Configure App Deployment.' >&2
@@ -476,7 +477,7 @@ fi
 
 echo ""
 echo "✓ $PAGES_PROJECT may now deploy $APP_ORIGIN after confirmation from the phone."
-echo "  Production branch: main"
+echo "  Production branch: $PAGES_BRANCH"
 
 CURRENT_VERSION="$(
     "$(relay_binary)" version --json \

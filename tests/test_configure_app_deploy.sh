@@ -187,8 +187,9 @@ if grep -q 'HERDR_CLOUDFLARE_PAGES_PROJECT' "$DEPLOY_ENV"; then
 fi
 
 # The whole point of the flow: a matching origin and project are recorded.
-run_configure_app_deploy 'app.example.test\nherdr-0cv\nn\n' >/dev/null
+HERDR_CLOUDFLARE_PAGES_BRANCH=ignored run_configure_app_deploy 'app.example.test\nherdr-0cv\nn\n' >/dev/null
 expect_service_install
+test "$(env_file_value "$DEPLOY_ENV" HERDR_CLOUDFLARE_PAGES_BRANCH)" = main
 test "$(env_file_value "$DEPLOY_ENV" HERDR_APP_DEPLOY_ORIGIN)" = "https://app.example.test"
 test "$(env_file_value "$DEPLOY_ENV" HERDR_CLOUDFLARE_PAGES_PROJECT)" = "herdr-0cv"
 test "$(cat "$(dirname "$DEPLOY_ENV")/phone-app-origin-configured")" = "https://app.example.test"
@@ -247,7 +248,7 @@ origin=https://app.example.test
 source_settings="HERDR_RELAY_INSTANCE_ID=test
 HERDR_APP_DEPLOY_ORIGIN=$origin
 HERDR_CLOUDFLARE_PAGES_PROJECT=herdr-0cv
-HERDR_CLOUDFLARE_PAGES_BRANCH=main
+HERDR_CLOUDFLARE_PAGES_BRANCH=production
 HERDR_APP_DEPLOY_NPX=/missing
 HERDR_APP_DEPLOY_NODE_DIR=/missing
 CLOUDFLARE_API_TOKEN=source-secret
@@ -349,16 +350,20 @@ reset_rex
 printf '%s\n' "${source_settings%$'\n'CLOUDFLARE_ACCOUNT_ID=*}" > "$DEPLOY_ENV"
 output="$(INACTIVE=herdr-mobile-relay-rex.service TOKEN_ONLY=source-secret interactive "$move")"
 expect "$output" 'Credentials to move: CLOUDFLARE_API_TOKEN.'
+expect "$output" 'Production branch: production'
+test "$(env_file_value "$REX_ENV" HERDR_CLOUDFLARE_PAGES_BRANCH)" = production
 expect "$output" 'Moved ownership'
 printf 'install rex\nherdr-mobile-relay.service\n' | diff -u - "$SERVICE_LOG"
 test "$(env_file_value "$REX_ENV" CLOUDFLARE_API_TOKEN)" = source-secret
 test -z "$(env_file_value "$REX_ENV" CLOUDFLARE_ACCOUNT_ID)"
 test "$(cat "$DEPLOY_ENV")" = HERDR_RELAY_INSTANCE_ID=test
 reset_rex
-printf 'CLOUDFLARE_API_TOKEN=source-secret\n' >> "$REX_ENV"
+printf 'CLOUDFLARE_API_TOKEN=source-secret\nHERDR_CLOUDFLARE_PAGES_BRANCH=live\n' >> "$REX_ENV"
 printf 'HERDR_APP_DEPLOY_ORIGIN=%s\nCLOUDFLARE_ACCOUNT_ID=source-account\n' "$origin" > "$DEPLOY_ENV"
 output="$(interactive "$move")"
 expect "$output" 'Credentials to move: CLOUDFLARE_ACCOUNT_ID.'
+expect "$output" 'Production branch: live'
+test "$(env_file_value "$REX_ENV" HERDR_CLOUDFLARE_PAGES_BRANCH)" = live
 test "$(env_file_value "$REX_ENV" CLOUDFLARE_API_TOKEN)" = source-secret
 test "$(env_file_value "$REX_ENV" CLOUDFLARE_ACCOUNT_ID)" = source-account
 test ! -s "$DEPLOY_ENV"

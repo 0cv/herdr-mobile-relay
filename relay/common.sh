@@ -495,11 +495,12 @@ relay_service_file() {
 }
 
 other_relay_installed() {
-    local suffix
+    local suffix RELAY_SYSTEMD_LABEL RELAY_LAUNCHD_LABEL
     for suffix in '' -hc -rex; do
         [ "$suffix" != "$RELAY_INSTANCE_SUFFIX" ] || continue
-        if [ -f "$HOME/Library/LaunchAgents/com.herdr-mobile-relay$suffix.service.plist" ] ||
-            [ -f "$HOME/.config/systemd/user/herdr-mobile-relay$suffix.service" ]; then
+        RELAY_SYSTEMD_LABEL="herdr-mobile-relay$suffix.service"
+        RELAY_LAUNCHD_LABEL="com.$RELAY_SYSTEMD_LABEL"
+        if [ -f "$(relay_service_file)" ]; then
             return 0
         fi
     done
@@ -592,6 +593,20 @@ select_instance() {
     export HERDR_RELAY_BACKEND="$backend"
     resolve_relay_instance
 }
+
+backend_service_env_file() (
+    local service file
+    unset HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_PORT HERDR_GATEWAY_URL
+    select_instance "$1" || return 1
+    service="$(relay_service_file)" || return 1
+    [ -f "$service" ] || return 0
+    file="$(installed_service_env_file)" || file=""
+    if [ -z "$file" ]; then
+        echo "Cannot determine the configuration path from $service." >&2
+        return 1
+    fi
+    printf '%s\n' "$file"
+)
 
 adopt_installed_service_env() {
     local service_env
