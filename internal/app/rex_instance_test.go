@@ -16,6 +16,7 @@ import (
 )
 
 func TestRexInstanceDefaults(t *testing.T) {
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
 	root := t.TempDir()
 	t.Setenv("HOME", root)
 	t.Setenv("PI_CODING_AGENT_DIR", "")
@@ -69,5 +70,10 @@ func TestRexInstanceDefaults(t *testing.T) {
 		if slices.Contains(unsupported, capability) {
 			t.Fatalf("Rex relay advertises %s", capability)
 		}
+	}
+	installPiService(t, root, "rex")
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "1")
+	if !slices.Contains(s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus()), "pi_integration") {
+		t.Fatal("installed Rex relay missing Pi integration")
 	}
 }

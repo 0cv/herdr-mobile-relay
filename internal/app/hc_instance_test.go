@@ -63,14 +63,15 @@ func TestHCInstanceDefaults(t *testing.T) {
 			t.Fatal(cap)
 		}
 	}
+	installPiService(t, s.home, "hc")
 	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "1")
 	capabilities := s.effectiveCapabilitiesFor(s.herdrC.CapabilityStatus())
-	if !slices.Contains(capabilities, "self_update") || slices.Contains(capabilities, "app_deploy") {
+	if !slices.Contains(capabilities, "pi_integration") || !slices.Contains(capabilities, "self_update") || slices.Contains(capabilities, "app_deploy") {
 		t.Fatalf("installed core capabilities: %v", capabilities)
 	}
 }
 
-func TestHCStartupLeavesPiIntegrationUntouched(t *testing.T) {
+func TestForegroundHCStartupLeavesPiIntegrationUntouched(t *testing.T) {
 	s := hcTestServer(t)
 	dir := filepath.Join(s.home, ".pi", "agent")
 	if state := s.piIntegration.Set(true); !state.Enabled {
@@ -107,7 +108,7 @@ func TestHCRefusesUnavailableUpdateCommands(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, action := range []string{"set_pi_integration", "check_update", "install_update", "deploy_app_update"} {
-		message := map[string]any{"type": action, "request_id": action, "protocol": protocol.Version, "enabled": true, "instance": "core"}
+		message := map[string]any{"type": action, "request_id": action, "protocol": protocol.Version, "enabled": true, "instance": s.piIntegration.Instance()}
 		if action == "set_pi_integration" {
 			s.handlePiIntegration(ctx, client, inboundFromMap(t, message))
 		} else {
@@ -125,6 +126,9 @@ func TestHCRefusesUnavailableUpdateCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 		reason := "TUI relay"
+		if action == "set_pi_integration" {
+			reason = "does not manage Pi integration"
+		}
 		if action == "check_update" || action == "install_update" {
 			reason = "update manually with install.sh"
 		}

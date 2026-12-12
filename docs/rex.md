@@ -73,8 +73,10 @@ From the phone you can also manage Rex as on the Herdr TUI:
   reports is not echoing input.
 - **Pi's runtime commands**, skills and templates appear in the slash-command
   list once the relay's Pi extension is installed: turn on **Pi Integration**
-  on the Herdr TUI relay, or run `HERDR_RELAY_BACKEND=rex bash relay/setup.sh
-  --pi-install` on a computer with only Rex, then reload Pi.
+  in Settings, then reload Pi. The installed Rex service offers the switch
+  unless the Herdr TUI service is installed, even if that service is stopped.
+  Reconnect after installing or removing a service to see where the switch
+  moved. For foreground Rex without a switch, use the [Pi CLI](updates.md#pi-integration).
 
 | Agent tested | Status seen in Rex |
 | --- | --- |
@@ -91,8 +93,7 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Hermes | Recognised by its `~/.hermes` installation; reports no status, so it appears as unknown. |
 
 Not available on Rex: Git worktrees, app deployment and the WebRTC gateway
-transport. The Pi Integration switch stays on the Herdr TUI relay, which owns
-the shared Pi extension.
+transport.
 
 Foreground (Quick Start) Rex relays must be updated manually. An installed Rex
 service supports [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).
