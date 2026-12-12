@@ -50,11 +50,13 @@ func (s *Server) effectiveCapabilitiesFor(herdrStatus herdr.ServerStatus) []stri
 		herdr.FeatureSecretInput,
 		herdr.FeatureInterruptTurn,
 		herdr.FeatureSemanticInput,
-		herdr.FeaturePiIntegration,
 	} {
 		if herdrStatus.Supports(feature) {
 			capabilities = append(capabilities, feature)
 		}
+	}
+	if s.ownsPiIntegration() {
+		capabilities = append(capabilities, herdr.FeaturePiIntegration)
 	}
 	if herdrStatus.Supports(herdr.FeatureTabMove) {
 		capabilities = append(capabilities, "tab_reorder")
