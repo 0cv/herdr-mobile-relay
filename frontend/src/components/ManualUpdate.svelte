@@ -7,5 +7,5 @@
 {:then { default: Help }}
   <Help {version} {fallbackVersion} {showCheckout} />
 {:catch}
-  <p role="alert">Could not load update help. Check your connection and try again.</p>
+  <p role="alert">Could not load update help.</p>
 {/await}
