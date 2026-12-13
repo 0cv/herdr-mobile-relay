@@ -51,9 +51,10 @@ var copyProfiles = map[string]CopyProfile{
 		Composer:     regexp.MustCompile(`(?m)^\s*❯\s*(?P<text>.*?)\s*$`),
 	},
 	"codex": {
-		Confirmation:        regexp.MustCompile(`(?im)copied\s+last\s+message\s+to\s+clipboard`),
+		PostSubmission:      regexp.MustCompile(`(?m)^[ \t]*Copy whole response[ \t]*\r?\n[^\r\n]*enter copy · esc close[ \t]*\r?$`),
+		Confirmation:        regexp.MustCompile(`(?im)copied\s+(?:last\s+message\s+to|(?P<chars>[0-9]+)\s+chars\s+to\s+host)\s+clipboard`),
 		Composer:            regexp.MustCompile(`(?m)^\s*›\s*(?P<text>.*?)\s*$`),
-		ComposerPlaceholder: regexp.MustCompile(`(?m)^\s*›\s*Use\s+/skills\b.*$`),
+		ComposerPlaceholder: regexp.MustCompile(`(?m)^\s*›\s*(?:Use\s+/skills\b.*|Ask Codex to do anything|Ask a follow-up question)\s*$`),
 	},
 	"kimi": {
 		Confirmation: regexp.MustCompile(`(?im)copied\s+(?:to\s+clipboard\s*\(|via\s+terminal\s+escape\s+sequence\s+\(unverified,\s*)(?P<chars>[0-9]+)\s+characters?\)?\.?`),
@@ -141,7 +142,7 @@ func (p CopyProfile) ConfirmationCounts(content string) (chars, lines int, ok bo
 	}
 	match := matches[len(matches)-1]
 	chars, lines = -1, -1
-	if index := p.Confirmation.SubexpIndex("chars"); index >= 0 && index < len(match) {
+	if index := p.Confirmation.SubexpIndex("chars"); index >= 0 && index < len(match) && match[index] != "" {
 		parsed, err := strconv.Atoi(match[index])
 		if err != nil || parsed < 0 {
 			return 0, 0, false

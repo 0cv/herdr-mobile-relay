@@ -39,6 +39,9 @@ project follows [Semantic Versioning](https://semver.org/).
   command instead of leaving it typed in the editor, and it no longer reports a
   busy composer when an extension such as pi-powerline-footer changes Pi's
   editor or footer.
+- **Copy** works again with recent Codex versions.
+- **Copy** no longer adds `/copy` to a prompt you've typed in Claude Code,
+  Codex, Kimi or Qoder. It asks you to finish or clear the prompt first.
 
 ## [0.29.4] - 2026-12-11
 

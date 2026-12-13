@@ -753,6 +753,8 @@ computer.
 
 **Copy** captures the agent's latest completed response without ANSI control
 sequences. When the relay advertises response copy and the agent is one of
-Claude Code, Codex, Kimi, Oh My Pi, Pi, or Qoder, it runs that agent's own copy
-command; every other case takes the visible terminal output. The agent command
-refuses a busy composer, so it cannot interrupt an in-flight turn.
+Claude Code, Codex, Hermes, Kimi, Oh My Pi, Pi, or Qoder, it runs that agent's
+own copy command; every other case takes the visible terminal output. The relay
+refuses while the agent is working or a prompt is typed, so it never interrupts
+a turn or changes your prompt. Hermes is the exception: it sets the typed prompt
+aside and puts it back after copying.
