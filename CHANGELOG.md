@@ -35,6 +35,10 @@ project follows [Semantic Versioning](https://semver.org/).
   the wrong log or saying it is unavailable. After updating, restart
   Claude Code, Codex, Cursor, Qoder, OpenCode, Omp and agy so their
   Conversation appears again.
+- **Copy** works again for Pi agents. The relay now submits Pi's `/copy`
+  command instead of leaving it typed in the editor, and it no longer reports a
+  busy composer when an extension such as pi-powerline-footer changes Pi's
+  editor or footer.
 
 ## [0.29.4] - 2026-12-11
 

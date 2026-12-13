@@ -142,7 +142,10 @@ func TestCopyProfileComposerRecognizesIdlePlaceholders(t *testing.T) {
 		{name: "omp-direct-real.ansi", agent: "omp", want: "", found: true},
 		{name: "omp-idle-0.20.ansi", agent: "omp", want: "", found: true},
 		{name: "omp-confirmation-0.20.ansi", agent: "omp", want: "", found: true},
-		{name: "pi-direct-real.ansi", agent: "pi", want: "", found: false},
+		{name: "pi-direct-real.ansi", agent: "pi", want: "", found: true},
+		{name: "pi-powerline-idle.ansi", agent: "pi", want: "", found: true},
+		{name: "pi-default-copy-typed.ansi", agent: "pi", want: "/copy", found: true},
+		{name: "pi-powerline-copy-typed.ansi", agent: "pi", want: "/copy", found: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -250,16 +253,22 @@ func TestQoderMenuOpenRequiresCurrentComposer(t *testing.T) {
 	}
 }
 func TestPiCopyProfileRequiresVerifiedIdleLayout(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("..", "copyresponse", "testdata", "pi-direct-real.ansi"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	profile, ok := CopyProfileFor("pi", "")
 	if !ok {
 		t.Fatal("missing Pi copy profile")
 	}
-	if !profile.ComposerReady(string(content)) {
-		t.Fatal("ComposerReady() rejected the recorded idle Pi layout")
+	for _, name := range []string{"pi-direct-real.ansi", "pi-default-confirmation.ansi", "pi-powerline-idle.ansi"} {
+		content, err := os.ReadFile(filepath.Join("..", "copyresponse", "testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !profile.ComposerReady(string(content)) {
+			t.Fatalf("ComposerReady() rejected the recorded idle Pi layout %s", name)
+		}
+	}
+	content, err := os.ReadFile(filepath.Join("..", "copyresponse", "testdata", "pi-direct-real.ansi"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	lines := strings.Split(profile.CleanSnapshot(string(content)), "\n")
 	typed := false
@@ -280,6 +289,11 @@ func TestPiCopyProfileRequiresVerifiedIdleLayout(t *testing.T) {
 	}
 	if profile.ComposerReady("❯ \nCopied last agent message to clipboard\n") {
 		t.Fatal("ComposerReady() accepted Pi output without its idle layout")
+	}
+	rule := strings.Repeat("─", 40)
+	noticeAbovePrompt := strings.Join([]string{rule, "", rule, "typed prompt", rule, "~/demo-project"}, "\n")
+	if profile.ComposerReady(noticeAbovePrompt) {
+		t.Fatal("ComposerReady() accepted a notice border above a typed Pi prompt")
 	}
 }
 
