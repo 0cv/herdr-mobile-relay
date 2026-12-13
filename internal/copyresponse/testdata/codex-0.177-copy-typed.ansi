@@ -1,0 +1,51 @@
+ 
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.177.4)[0m
+     [0m[2m~/demo-project[0m
+[0m[2m  permissions: [0m[1m[38;5;5mYOLO mode[0m
+ 
+[0m[2m  To get started, describe a task or try one of these commands:[0m
+ 
+  /init[0m[2m - create an AGENTS.md file with instructions for Codex[0m
+  /status[0m[2m - show current session configuration[0m
+  /permissions[0m[2m - choose what Codex is allowed to do[0m
+  /model[0m[2m - choose what model and reasoning effort to use[0m
+  /review[0m[2m - review any changes and find issues[0m
+ 
+[0m[48;2;51;55;60m                                                                                                                                                        [0m
+[0m[1m[2m[48;2;51;55;60m› [0m[48;2;51;55;60mReply with exactly this markdown and nothing else: a line "# Title", a blank line, then a fenced sh code block containing "echo hi", then a line      [0m
+[0m[48;2;51;55;60m  "Done [0m[1m[38;2;243;139;168m[48;2;51;55;60mnow[0m[48;2;51;55;60m."                                                                                                                                           [0m
+[0m[48;2;51;55;60m                                                                                                                                                        [0m
+
+[0m[2m• [0m[1m[4m[38;2;243;139;168m# Title[0m
+
+  [0m[38;2;137;180;250mecho[0m[38;2;205;214;244m hi[0m
+
+  Done [0m[1m[38;2;243;139;168mnow[0m.
+
+[0m[2m  Worked for 1s • 11:17                                                                                                                                 [0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+ 
+[0m[1m[38;2;0;0;46m[48;2;99;168;248m› /copy  [0m[38;2;0;0;46m[48;2;99;168;248mcopy the last response or part of it[0m[1m[38;2;0;0;46m[48;2;99;168;248m                                                                                                           [0m
+[0m[48;2;42;45;50m                                                                                                                                                        [0m
+[0m[1m[48;2;42;45;50m›[0m[48;2;42;45;50m /copy                                                                                                                                                 [0m
+[0m[48;2;42;45;50m                                                                                                                                                        [0m
+  [0m[38;2;246;226;183mGPT-6-Luna low[0m[38;2;143;149;155m · [0m[38;2;171;223;167m~/demo-project[0m[38;2;143;149;155m · [0m[38;2;233;144;169m5h 51% left[0m[38;2;143;149;155m · [0m[38;2;233;144;169mweekly 58% left[0m[38;2;143;149;155m · [0m[38;2;166;227;161mPreserve exact markdown reply[0m[38;2;143;149;155m · [0m[38;2;242;181;144mContext 1% used[0m

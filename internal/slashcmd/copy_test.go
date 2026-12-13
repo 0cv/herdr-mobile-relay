@@ -68,6 +68,7 @@ func TestCopyProfilesMatchRecordedConfirmations(t *testing.T) {
 		wantMenu  bool
 	}{
 		{name: "claude-direct-real.ansi", agent: "claude", wantChars: 2333, wantLines: 13},
+		{name: "codex-0.177-confirmation.ansi", agent: "codex", wantChars: 40, wantLines: -1},
 		{name: "codex-direct-real.ansi", agent: "codex", wantChars: -1, wantLines: -1},
 		{name: "omp-direct-real.ansi", agent: "omp", wantChars: -1, wantLines: -1},
 		{name: "omp-confirmation-0.20.ansi", agent: "omp", wantChars: -1, wantLines: -1},
@@ -102,6 +103,10 @@ func TestCopyProfilesMatchRecordedMenusAndPickers(t *testing.T) {
 		menu   bool
 		picker bool
 	}{
+		{name: "codex-0.177-idle.ansi", agent: "codex"},
+		{name: "codex-0.177-copy-typed.ansi", agent: "codex"},
+		{name: "codex-0.177-picker.ansi", agent: "codex", picker: true},
+		{name: "codex-0.177-confirmation.ansi", agent: "codex"},
 		{name: "kimi-copy-menu-real.ansi", agent: "kimi", menu: false},
 		{name: "omp-copy-menu-real.ansi", agent: "omp", menu: true},
 		{name: "omp-picker-real.ansi", agent: "omp", picker: true},
@@ -138,6 +143,8 @@ func TestCopyProfileComposerRecognizesIdlePlaceholders(t *testing.T) {
 		want  string
 		found bool
 	}{
+		{name: "codex-0.177-idle.ansi", agent: "codex", want: "", found: true},
+		{name: "codex-0.177-copy-typed.ansi", agent: "codex", want: "/copy", found: true},
 		{name: "codex-direct-real.ansi", agent: "codex", want: "", found: true},
 		{name: "omp-direct-real.ansi", agent: "omp", want: "", found: true},
 		{name: "omp-idle-0.20.ansi", agent: "omp", want: "", found: true},
