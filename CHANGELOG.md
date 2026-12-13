@@ -32,7 +32,9 @@ project follows [Semantic Versioning](https://semver.org/).
 
 - In Rex and herdr-app, when one agent starts a different agent, the phone
   keeps showing the original agent's Conversation instead of switching to
-  the wrong log or saying it is unavailable.
+  the wrong log or saying it is unavailable. After updating, restart
+  Claude Code, Codex, Cursor, Qoder, OpenCode, Omp and agy so their
+  Conversation appears again.
 
 ## [0.29.4] - 2026-12-11
 
