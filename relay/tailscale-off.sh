@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPT_DIR/common.sh"
 
 adopt_installed_service_env
-ENV_FILE="$(relay_env_file "$SCRIPT_DIR")"
+ENV_FILE="$(teardown_env_file "$SCRIPT_DIR")"
 assert_service_env_matches "$ENV_FILE"
 RELAY_TAILSCALE_PORT="$(env_file_value "$ENV_FILE" HERDR_TAILSCALE_PORT)"
 if [ -z "$RELAY_TAILSCALE_PORT" ]; then

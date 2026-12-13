@@ -13,9 +13,9 @@ load_instance() {
     select_instance "$1" || return 1
     if [ "$1" = herdr ]; then
         adopt_installed_service_env || return 1
-    elif [ -f "$(relay_service_file)" ]; then
+    else
         local service_env
-        service_env="$(installed_service_env_file)" || return 1
+        service_env="$(backend_service_env_file "$1")" || return 1
         if [ -n "$service_env" ]; then
             export HERDR_RELAY_ENV="$service_env"
         fi

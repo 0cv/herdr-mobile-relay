@@ -68,6 +68,23 @@ trap 'status=$?; rm -rf "$WORK_DIR"; exit $status' EXIT
 )
 
 (
+    export HOME="$WORK_DIR/discovery" XDG_CONFIG_HOME="$WORK_DIR/discovery/config"
+    uname() { echo Linux; }
+    mkdir -p "$HOME/.config/systemd/user" "$XDG_CONFIG_HOME/herdr-mobile-relay-rex"
+    select_instance rex
+    printf 'HERDR_RELAY_BACKEND=rex\n' > "$HERDR_RELAY_ENV"
+    export HERDR_PLUGIN_CONFIG_DIR="$HOME/unrelated"
+    test -z "$(backend_service_env_file herdr)"
+    if other_relay_installed; then exit 1; fi
+    printf 'Environment="HERDR_RELAY_ENV=%s/custom/relay.env"\n' "$HOME" > "$HOME/.config/systemd/user/herdr-mobile-relay.service"
+    other_relay_installed
+    test "$(backend_service_env_file herdr)" = "$HOME/custom/relay.env"
+    test "$HERDR_RELAY_BACKEND" = rex
+    test "$HERDR_PLUGIN_CONFIG_DIR" = "$HOME/unrelated"
+    test "$HERDR_RELAY_ENV" = "$XDG_CONFIG_HOME/herdr-mobile-relay-rex/relay.env"
+)
+
+(
     installed_service_env_file() { printf '%s\n' "$WORK_DIR/installed.env"; }
     export HERDR_RELAY_ENV="$WORK_DIR/explicit.env"
     adopt_installed_service_env announce
