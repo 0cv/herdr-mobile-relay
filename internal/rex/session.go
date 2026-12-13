@@ -73,9 +73,9 @@ func cleanSessionRecords(live map[string]bool) {
 	cutoff := time.Now().Add(-time.Hour)
 	for _, e := range entries {
 		stem, ok := strings.CutSuffix(e.Name(), ".json")
-		uuid, agent, _ := strings.Cut(stem, ".")
+		uuid, _, _ := strings.Cut(stem, ".")
 		id := "block:" + uuid
-		if !ok || agent == "" || agentkind.SessionHook(agent) != agent || !ValidBlockID(id) || live[id] || !e.Type().IsRegular() {
+		if !ok || !ValidBlockID(id) || live[id] || !e.Type().IsRegular() {
 			continue
 		}
 		info, err := e.Info()

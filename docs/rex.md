@@ -55,7 +55,9 @@ If it uses a custom configuration, keep `HERDR_PLUGIN_CONFIG_DIR` or
 4. Remove the old TUI relay from the phone's relay list.
 
 This removes the TUI service, its settings, state and cache entries, and the
-Herdr plugin registration. If Herdr is unavailable, run the printed command
+Herdr plugin registration. If another relay's Cloudflare tunnel config or
+credentials file is inside the TUI configuration folder, uninstall stops and
+names the file to move. If Herdr is unavailable, run the printed command
 later to unregister the plugin. The shared release, `herdr-mobile-relay`
 command, agent hooks, Pi extension, speech engine and voices, other relays and
 their phone pairings stay in place. With only the TUI relay installed, the

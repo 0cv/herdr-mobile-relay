@@ -106,51 +106,61 @@ verify_removal_target() {
     return 0
 }
 
+refuse_inside() {
+    local protected="$1" hint="$2" target path
+    shift 2
+    path="$(canonicalize "$protected")"
+    for target in "$@"; do
+        [ -e "$target" ] || continue
+        case "$path/" in
+            "$(canonicalize "$target")/"*)
+                echo "Refusing to remove $target: it contains protected path $protected." >&2
+                if [ -n "$hint" ]; then
+                    echo "Move it and $hint first." >&2
+                fi
+                return 1
+                ;;
+        esac
+    done
+}
+
+protect_tunnel() {
+    local config="$1" owner="$2" credentials hint=""
+    shift 2
+    [ -n "$config" ] || return 0
+    if [ -n "$owner" ]; then
+        hint="update CLOUDFLARED_CONFIG in $owner"
+    fi
+    refuse_inside "$config" "$hint" "$@" || return 1
+    [ -r "$config" ] || return 0
+    credentials="$(yaml_scalar credentials-file "$config")"
+    [ -n "$credentials" ] || return 0
+    refuse_inside "$(expand_config_path "$credentials" "$config")" "update credentials-file in $config" "$@"
+}
+
 check_shared_paths() {
-    local backend sibling target protected root path credentials=""
+    local backend sibling protected
     local targets=("$CONFIG_DIR")
     local shared_cache="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-mobile-relay"
     local keep=("$RELEASE_ROOT" "$shared_cache/speech")
     if [ "$mode" = tui ]; then
         keep+=("$CACHE_DIR")
-        if [ -n "$MANUAL_TUNNEL" ]; then
-            keep+=("$MANUAL_TUNNEL")
-        fi
-        if [ -r "$MANUAL_TUNNEL" ]; then
-            credentials="$(yaml_scalar credentials-file "$MANUAL_TUNNEL")"
-            if [ -n "$credentials" ]; then
-                credentials="$(expand_config_path "$credentials" "$MANUAL_TUNNEL")"
-                keep+=("$credentials")
-            fi
-        fi
         if [ -d "$CACHE_DIR" ] && [ ! -L "$CACHE_DIR" ]; then
             targets+=("${TUI_CACHE_DIRS[@]}" "${TUI_CACHE_FILES[@]}")
         fi
+        protect_tunnel "$MANUAL_TUNNEL" "" "${targets[@]}" || return 1
     else
         targets+=("$CACHE_DIR")
     fi
     for backend in herdr hc rex; do
         [ "$backend" != "$HERDR_RELAY_BACKEND" ] || continue
         sibling="$(backend_service_env_file "$backend")"
-        if [ -n "$sibling" ]; then
-            keep+=("$(dirname "$sibling")")
-        fi
+        [ -n "$sibling" ] || continue
+        keep+=("$(dirname "$sibling")")
+        protect_tunnel "$(env_file_value "$sibling" CLOUDFLARED_CONFIG)" "$sibling" "${targets[@]}" || return 1
     done
-    for target in "${targets[@]}"; do
-        [ -e "$target" ] || continue
-        root="$(canonicalize "$target")"
-        for protected in "${keep[@]}"; do
-            path="$(canonicalize "$protected")"
-            case "$path/" in
-                "$root/"*)
-                    echo "Refusing to remove $target: it contains protected path $protected." >&2
-                    if [ "$protected" = "$credentials" ]; then
-                        echo "Move the tunnel credentials and update credentials-file in $MANUAL_TUNNEL first." >&2
-                    fi
-                    return 1
-                    ;;
-            esac
-        done
+    for protected in "${keep[@]}"; do
+        refuse_inside "$protected" "" "${targets[@]}" || return 1
     done
 }
 
