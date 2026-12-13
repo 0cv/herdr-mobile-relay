@@ -16,7 +16,9 @@ project follows [Semantic Versioning](https://semver.org/).
 - You can remove the Herdr TUI relay without losing your Rex or herdr-app
   pairings or downloaded speech voices. If another service is installed,
   setup asks you to move app publishing before removing the publisher's
-  Tailscale path, stable tunnel or TUI relay.
+  Tailscale path, stable tunnel or TUI relay. If another relay's Cloudflare
+  tunnel config or credentials are in the folder being removed, uninstall
+  stops and names the file to move.
 
 ### Changed
 
