@@ -1,6 +1,7 @@
 package slashcmd
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,7 +16,6 @@ type CopyProfile struct {
 	Confirmation        *regexp.Regexp
 	Composer            *regexp.Regexp
 	ComposerPlaceholder *regexp.Regexp
-	ComposerOptional    bool
 	ComposerClearKeys   []string
 	IdleLayout          *regexp.Regexp
 	SecondaryPath       string
@@ -34,6 +34,10 @@ const HermesPlaceholderPattern = `^\s*(?:(?:\[[a-z0-9_-]+\]|[a-z0-9_-]+)\s+)?[�
 	`set a reminder or schedule a recurring task|` +
 	`type / to browse commands, or ctrl\+p for the palette` +
 	`)\s*$`
+
+// Pi draws its editor between two full-width rules with only footer lines below.
+// Extensions such as pi-powerline-footer prefix it with "> " and change the footer.
+const piEditorPattern = `(?m)^[ \t]*─{20,}[ \t]*\n[ \t]*(?:>[ \t]+)?%s[ \t]*\n[ \t]*─{20,}[ \t]*(?:\n[ \t]*(?:[^─\s][^\n]*)?)*\z`
 
 var copyProfiles = map[string]CopyProfile{
 	"hermes": {
@@ -74,12 +78,9 @@ var copyProfiles = map[string]CopyProfile{
 		),
 	},
 	"pi": {
-		Confirmation:     regexp.MustCompile(`(?im)copied\s+last\s+agent\s+message\s+to\s+clipboard`),
-		Composer:         regexp.MustCompile(`(?m)^\s*❯\s*(?P<text>(?:/[^\r\n]*)?)\s*$`),
-		ComposerOptional: true,
-		IdleLayout: regexp.MustCompile(
-			`(?m)^[ \t]*─{20,}[ \t]*\r?\n[ \t]*\r?\n[ \t]*─{20,}[ \t]*\r?\n[ \t]*(?:~|/)[^\r\n]*\r?\n[ \t]*↑[0-9][^\r\n]*•[ \t]+\S+[ \t]*$`,
-		),
+		Confirmation: regexp.MustCompile(`(?im)copied\s+last\s+agent\s+message\s+to\s+clipboard`),
+		Composer:     regexp.MustCompile(fmt.Sprintf(piEditorPattern, `(?P<text>(?:/[^\n]*?)?)`)),
+		IdleLayout:   regexp.MustCompile(fmt.Sprintf(piEditorPattern, "")),
 	},
 	"qoder": {
 		PreSubmission:       regexp.MustCompile(`(?ims)^\s*[❯›>]\s*/copy\b[^\r\n]*\r?\n(?:.*\r?\n){0,2}\s*(?:[|│❯›>→]\s*)*copy\b[^\r\n]*(?:clipboard|last\s+assistant)`),
@@ -182,5 +183,5 @@ func (p CopyProfile) ComposerReady(content string) bool {
 		return false
 	}
 	composer, found := p.ComposerText(clean)
-	return (found && composer == "") || (!found && p.ComposerOptional)
+	return found && composer == ""
 }

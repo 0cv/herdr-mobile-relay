@@ -703,44 +703,57 @@ func TestRunPiRejectsUnverifiedIdleLayoutBeforeInjection(t *testing.T) {
 	}
 }
 
-func TestRunPiAcceptsRecordedIdleLayout(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("testdata", "pi-direct-real.ansi"))
-	if err != nil {
-		t.Fatal(err)
+func TestRunSubmitsCopyInRecordedPiLayouts(t *testing.T) {
+	tests := []struct {
+		name      string
+		snapshots []string
+	}{
+		{name: "powerline footer", snapshots: []string{"pi-powerline-idle.ansi", "pi-powerline-copy-typed.ansi", "pi-powerline-confirmation.ansi"}},
+		// Pi replaces its previous confirmation, so a repeated copy ends on the screen it started from.
+		{name: "default repeat", snapshots: []string{"pi-default-confirmation.ansi", "pi-default-copy-typed.ansi", "pi-default-confirmation.ansi"}},
 	}
-	const confirmation = "Copied last agent message to clipboard"
-	initial := strings.Replace(string(content), confirmation, "", 1)
-	response := []byte("Pi response")
-	pane := &fakePane{snapshots: []string{initial, string(content)}}
-	profile, ok := slashcmd.CopyProfileFor("pi", "")
-	if !ok {
-		t.Fatal("missing Pi copy profile")
-	}
-	reads := 0
-	result, err := Run(
-		context.Background(),
-		"pane-pi",
-		profile,
-		pane,
-		func(context.Context) ([]byte, error) {
-			reads++
-			if reads == 1 {
-				return []byte("before"), nil
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			pane := &fakePane{}
+			for _, name := range test.snapshots {
+				content, err := os.ReadFile(filepath.Join("testdata", name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				pane.snapshots = append(pane.snapshots, string(content))
 			}
-			return response, nil
-		},
-		func(context.Context, []byte) error { return nil },
-		1,
-		nil,
-	)
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if result.Text != string(response) || result.Source != "clipboard" {
-		t.Fatalf("Run() result = %+v, want recorded Pi clipboard response", result)
-	}
-	if !reflect.DeepEqual(pane.texts, []string{"/copy"}) {
-		t.Fatalf("sent text = %v, want /copy", pane.texts)
+			profile, ok := slashcmd.CopyProfileFor("pi", "")
+			if !ok {
+				t.Fatal("missing Pi copy profile")
+			}
+			response := []byte("probe **bold** done")
+			reads := 0
+			result, err := Run(
+				context.Background(),
+				"pane-pi",
+				profile,
+				pane,
+				func(context.Context) ([]byte, error) {
+					reads++
+					if reads == 1 {
+						return []byte("before"), nil
+					}
+					return response, nil
+				},
+				func(context.Context, []byte) error { return nil },
+				1,
+				nil,
+			)
+			if err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+			if result.Text != string(response) || result.Source != "clipboard" {
+				t.Fatalf("Run() result = %+v, want recorded Pi clipboard response", result)
+			}
+			if !reflect.DeepEqual(pane.texts, []string{"/copy"}) || !reflect.DeepEqual(pane.keys, [][]string{{"Enter"}}) {
+				t.Fatalf("sent text = %v keys = %v, want /copy then Enter", pane.texts, pane.keys)
+			}
+		})
 	}
 }
 
