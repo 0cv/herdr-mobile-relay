@@ -5,6 +5,14 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The phone shows Claude Code questions again. Claude Code 2.1.339 changed
+  their layout, and the relay stopped recognizing single and multiple choice
+  questions, forms with several questions and their review page, also when
+  Herdr shows the agent as idle or done. Permission prompts in a named Claude
+  session (`--name` or `/rename`) now show their options too.
+
 ## [0.30.0] - 2026-12-14
 
 ### Added

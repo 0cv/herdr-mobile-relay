@@ -71,6 +71,9 @@ func layoutHint(p *pane) bool {
 		return true
 	}
 	lines := p.trimmed()
+	if header, _, _ := claudeAskControls(lines); header >= 0 {
+		return true
+	}
 	hasCheckbox, hasSubmit, hasChat := false, false, false
 	hasCodexHeader, hasCodexFooter, hasQoderHeader, hasQoderFooter := false, false, false, false
 	hasReview := false
@@ -126,11 +129,7 @@ func layoutHint(p *pane) bool {
 			continue
 		}
 		// A named Claude session ends its input rule with the name, and its task panel follows.
-		if claudeSessionRulePattern.MatchString(line) || claudeTaskCount.MatchString(line) ||
-			claudeTaskItem.MatchString(line) || claudeTaskSummary.MatchString(line) {
-			continue
-		}
-		if line != "" && strings.Trim(line, "─━═_—│| ") != "" {
+		if !claudeTrailingChrome(line) {
 			return false
 		}
 	}

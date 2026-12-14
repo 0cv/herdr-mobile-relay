@@ -35,7 +35,7 @@ func parseQoder(p *pane) *Interaction {
 		return parseQoderReview(lines, headerIndex, footerIndex, total)
 	}
 
-	scanned := lastRun(scanRows(lines, headerIndex+1, footerIndex, rowScan{checkboxes: true}))
+	scanned := lastRun(scanRows(lines, headerIndex+1, footerIndex, rowScan{checkbox: checkboxPattern}))
 	compactRows(scanned, false)
 	var checkboxRows, menuRows []optionRow
 	for _, item := range scanned {
