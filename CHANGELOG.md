@@ -5,6 +5,11 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Without the Herdr TUI, `install.sh` now installs its own release when you
+  don't name a version, so piping it from `curl` into `sh` is enough.
+
 ### Fixed
 
 - The phone shows Claude Code questions again. Claude Code 2.1.339 changed
