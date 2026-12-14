@@ -5,6 +5,46 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
+### Added
+
+- An installed Rex or herdr-app relay can now publish a separately hosted phone
+  app without Herdr TUI. Use **Cloudflare → Configure App Deployment** to move
+  that role between relays on the same computer.
+- **Settings → Updates** names the relay that publishes the app and explains
+  why an update is blocked. Manual update help now includes commands for Rex
+  and herdr-app.
+- You can remove the Herdr TUI relay without losing your Rex or herdr-app
+  pairings or downloaded speech voices. If another service is installed,
+  setup asks you to move app publishing before removing the publisher's
+  Tailscale path, stable tunnel or TUI relay. If another relay's Cloudflare
+  tunnel config or credentials are in the folder being removed, uninstall
+  stops and names the file to move.
+
+### Changed
+
+- You can now manage **Pi Integration** from your phone with just the Rex or
+  herdr-app relay service installed. The switch appears on one service at a
+  time: Herdr TUI first, then Rex, then herdr-app. Reconnect after installing
+  or removing a service to see where the switch moved. Your Pi profiles keep
+  their settings.
+
+### Fixed
+
+- In Rex and herdr-app, when one agent starts a different agent, the phone
+  keeps showing the original agent's Conversation instead of switching to
+  the wrong log or saying it is unavailable. After updating, restart
+  Claude Code, Codex, Cursor, Qoder, OpenCode, Omp and agy so their
+  Conversation appears again.
+- **Copy** works again for Pi agents. The relay now submits Pi's `/copy`
+  command instead of leaving it typed in the editor, and it no longer reports a
+  busy composer when an extension such as pi-powerline-footer changes Pi's
+  editor or footer.
+- **Copy** works again with recent Codex versions.
+- **Copy** no longer adds `/copy` to a prompt you've typed in Claude Code,
+  Codex, Kimi or Qoder. It asks you to finish or clear the prompt first.
+
 ## [0.29.4] - 2026-12-11
 
 ### Fixed
@@ -2263,7 +2303,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.4...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.4...v0.30.0
 [0.29.4]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.3...v0.29.4
 [0.29.3]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...v0.29.3
 [0.29.2]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.1...v0.29.2

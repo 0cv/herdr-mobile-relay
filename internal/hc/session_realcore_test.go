@@ -33,7 +33,12 @@ func TestRealCoreAgentSession(t *testing.T) {
 	}
 	release := filepath.Join(root, "release")
 	script := filepath.Join(root, "agent.sh")
-	body := "sleep 1\nprintf '%s' '{\"session_id\":\"abc\",\"hook_event_name\":\"SessionStart\"}' | " + binary + " agent-session claude\nwhile [ ! -f " + release + " ]; do sleep 0.1; done\n"
+	body := `printf '\033]7501;state=idle:app=claude-code\007'
+sleep 1
+printf '%s' '{"session_id":"abc","hook_event_name":"SessionStart"}' | ` + binary + ` agent-session claude
+printf '%s' '{"session_id":"nested","transcript_path":"/tmp/log"}' | ` + binary + ` agent-session codex
+while [ ! -f ` + release + ` ]; do sleep 0.1; done
+`
 	if err := os.WriteFile(script, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -80,12 +85,13 @@ func TestRealCoreAgentSession(t *testing.T) {
 			t.Fatal(err)
 		}
 		labelled = term
-		return term.Labels[SessionLabel] == "abc"
+		return term.Labels[sessionLabelPrefix+"codex"] == "nested"
 	})
-	if labelled.Foreground == nil || labelled.Labels[SessionPIDLabel] != strconv.Itoa(labelled.Foreground.PID) {
-		t.Fatalf("labels not bound to foreground: %+v", labelled)
+	for _, agent := range []string{"claude", "codex"} {
+		if labelled.Foreground == nil || labelled.Labels[sessionPIDLabelPrefix+agent] != strconv.Itoa(labelled.Foreground.PID) {
+			t.Fatalf("%s labels not bound to foreground: %+v", agent, labelled)
+		}
 	}
-	t.Logf("fake agent foreground pid %d; both labels verified", labelled.Foreground.PID)
 	assertSession := func(want string) bool {
 		panes, err := client.PaneList(ctx)
 		if err != nil {
@@ -99,14 +105,14 @@ func TestRealCoreAgentSession(t *testing.T) {
 		return false
 	}
 	if !assertSession("abc") {
-		t.Fatal("PaneList session missing")
+		t.Fatal("Codex hook displaced the foreground Claude session")
 	}
 	if err := os.WriteFile(release, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	wait(func() bool { return assertSession("") })
 	after, err := client.getTerminal(ctx, result.Address)
-	if err != nil || after.Labels[SessionLabel] != "abc" {
+	if err != nil || after.Labels[sessionLabelPrefix+"claude"] != "abc" {
 		t.Fatalf("stale label missing: %+v %v", after, err)
 	}
 	t.Log("fake agent exited; retained label ignored")

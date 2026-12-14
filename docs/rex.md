@@ -38,6 +38,31 @@ or remove its stable tunnel from the menu, then run
 `HERDR_RELAY_BACKEND=rex bash relay/uninstall.sh`. This keeps the shared
 release and other relays. Remove Rex before uninstalling the shared release.
 
+## Remove only the Herdr TUI relay
+
+With a Rex or herdr-app service installed, you can remove just the TUI relay.
+If it uses a custom configuration, keep `HERDR_PLUGIN_CONFIG_DIR` or
+`HERDR_RELAY_ENV` set through teardown and any uninstall retry.
+
+1. If the TUI relay publishes the phone app, move that role to the other relay
+   with **Cloudflare → Configure App Deployment**.
+2. On the TUI relay, choose **Tailscale → Turn Always on Tailscale Off** or
+   **Cloudflare → Remove Stable Tunnel**, whichever applies. A tunnel you
+   configured yourself, outside setup, stays in your Cloudflare account.
+3. Use the Herdr plugin's `uninstall` action or run
+   `HERDR_RELAY_BACKEND=herdr bash ~/.local/share/herdr-mobile-relay/current/relay/uninstall.sh`
+   and confirm.
+4. Remove the old TUI relay from the phone's relay list.
+
+This removes the TUI service, its settings, state and cache entries, and the
+Herdr plugin registration. If another relay's Cloudflare tunnel config or
+credentials file is inside the TUI configuration folder, uninstall stops and
+names the file to move. If Herdr is unavailable, run the printed command
+later to unregister the plugin. The shared release, `herdr-mobile-relay`
+command, agent hooks, Pi extension, speech engine and voices, other relays and
+their phone pairings stay in place. With only the TUI relay installed, the
+same action still runs a full uninstall.
+
 ## Socket and local state
 
 Set `REX_SERVER` to a `unix://` URL before setup to select a different socket.
@@ -73,8 +98,10 @@ From the phone you can also manage Rex as on the Herdr TUI:
   reports is not echoing input.
 - **Pi's runtime commands**, skills and templates appear in the slash-command
   list once the relay's Pi extension is installed: turn on **Pi Integration**
-  on the Herdr TUI relay, or run `HERDR_RELAY_BACKEND=rex bash relay/setup.sh
-  --pi-install` on a computer with only Rex, then reload Pi.
+  in Settings, then reload Pi. The installed Rex service offers the switch
+  unless the Herdr TUI service is installed, even if that service is stopped.
+  Reconnect after installing or removing a service to see where the switch
+  moved. For foreground Rex without a switch, use the [Pi CLI](updates.md#pi-integration).
 
 | Agent tested | Status seen in Rex |
 | --- | --- |
@@ -90,9 +117,10 @@ From the phone you can also manage Rex as on the Herdr TUI:
 | Cursor 2026.10.22 | Recognised; reports no status, so it appears as unknown. |
 | Hermes | Recognised by its `~/.hermes` installation; reports no status, so it appears as unknown. |
 
-Not available on Rex: Git worktrees, app deployment and the WebRTC gateway
-transport. The Pi Integration switch stays on the Herdr TUI relay, which owns
-the shared Pi extension.
+An installed Rex relay can [publish a separately hosted phone app](updates.md#the-deployment-owner-role)
+without Herdr. Choose **Cloudflare → Configure App Deployment** in setup.
+
+Not available on Rex: Git worktrees and the WebRTC gateway transport.
 
 Foreground (Quick Start) Rex relays must be updated manually. An installed Rex
 service supports [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).
@@ -111,13 +139,13 @@ installed release.
 | Agent | Where the session comes from | What to set up |
 | --- | --- | --- |
 | Claude Code | The relay's hook, or Rex's resume record (`claude --resume`). | Restart Claude Code. `rex skill setup` also works. |
-| Pi | Pi's resume record in Rex (`pi --session`). | Pi 1.6.1 or later. |
+| Pi | Pi's resume record in Rex (`pi --session`), or the Pi bridge if no resume record applies. | Pi 1.6.1 or later. For the bridge, enable **Pi Integration** and reload Pi. |
 | Codex, OpenCode, Cursor, Qoder, agy, Omp | The relay's hook. | Restart the agent. Codex also needs `codex --no-daemon` and the hook approved in `/hooks`, as below. |
 | Hermes, Grok | Their session registries, as on core. | Nothing. |
 
 The hooks run the installed relay, so they report from Rex terminals only with
 a release that supports Rex. Inside a Rex terminal, a hook checks that it runs
-under the terminal's foreground process, then saves the session in
+under the terminal's foreground process, then saves a separate record per agent in
 `~/.local/state/herdr-mobile-relay/rex-sessions/`, readable only by you. It
 changes nothing in Rex. Records of closed terminals are removed after an hour.
 

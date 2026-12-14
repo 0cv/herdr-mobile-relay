@@ -24,8 +24,9 @@ Open **Settings → Updates**. On the Herdr TUI relay, this still runs
 `herdr plugin install` pinned to the release commit. Core and Rex can update
 from the phone only as installed background services. The first upgrade that
 enables this is manual: install the new release and restart those services.
-Foreground core and Rex relays must still be updated manually with
-`install.sh` and started again.
+**Update Help** shows the `herdr plugin install` command for the TUI relay
+and the release's `install.sh` command for herdr-app and Rex. If you use
+foreground Quick Start, update manually and restart Quick Start each time.
 
 A phone update restarts every active installed relay service on the computer.
 A service configured to run from a checkout restarts its checkout build.
@@ -44,9 +45,24 @@ Claude Code, Cursor, Qoder and Oh My Pi deliver updates after native records are
 written; OpenCode and Hermes still refresh recorded history periodically.
 
 Restart the relay after upgrading; the verified updater does this as part of
-activation. Search Settings for **Pi Integration** and enable it for its computer
-(controller access required). It defaults to off. Startup
-refreshes only existing marker-owned installations in the relay's known Pi
+activation.
+
+## Pi Integration
+
+Only one relay per user manages the shared Pi extension. Look for the switch
+on the first installed service in this order: **Herdr TUI**, **Rex**, then
+**herdr-app (core)**. A stopped service keeps its place. Start it again to
+use the switch. After installing or removing a service, reconnect the phone
+to see the switch on the new relay. Moving the switch does not change which
+profiles have the extension installed.
+
+With no installed service, **Start or Restart Relay** on the Herdr TUI gives
+you the switch. Foreground Rex and core never offer it. If no relay manages
+the extension, use the command line below.
+
+Search Settings for **Pi Integration** and enable it for its computer
+(controller access required). It defaults to off. At startup, the relay
+with the switch refreshes only existing marker-owned installations in its known Pi
 profiles; it never adopts an unowned directory. The setting reports per-profile
 results and also recognizes manual CLI installations.
 
@@ -131,10 +147,52 @@ the automatic menu; it exists for unattended upgrades, not for this one.
 ## The deployment-owner role
 
 The relay-hosted app updates with its relay. For a separately hosted Cloudflare
-Pages app, configure exactly one stable Herdr TUI relay as deployment owner with the
-`configure-app-deploy` action. The worker deploys and verifies the target app
-before it installs and restarts the relay; a failed download, compatibility
-check, deployment, or public-origin check leaves the current relay running.
+Pages app, choose one installed relay service (Herdr TUI, herdr-app or Rex)
+to publish updates. Keep one owner per app origin across all computers.
+
+Open the installed setup menu:
+
+```bash
+bash ~/.local/share/herdr-mobile-relay/current/relay/plugin-setup-menu.sh
+```
+
+Select the relay if prompted, then **Cloudflare → Configure App Deployment**.
+You can also run setup directly for Rex (use `hc` instead of `rex` for herdr-app):
+
+```bash
+HERDR_RELAY_BACKEND=rex bash ~/.local/share/herdr-mobile-relay/current/relay/configure-app-deploy.sh
+```
+
+For the Herdr TUI relay, the plugin action is still available:
+
+```bash
+herdr plugin action invoke configure-app-deploy --plugin herdr-mobile-relay.events
+```
+
+To move ownership on the same computer, enter the same app origin on the new
+relay. Setup names both relays and lists the credential keys that will move,
+not their values. At `Move ownership? [Y/n]`, Enter means yes only in an
+interactive terminal. Setup leaves the old owner untouched until it verifies
+the new one. If it can't clear the old settings, run **Configure App Deployment**
+again on the new owner. If it cleared them but couldn't restart the old
+service, restart that service.
+
+While another relay service is installed, turning off Tailscale, removing a
+stable tunnel or uninstalling a relay stops before making changes if the
+selected relay publishes the phone app, even if it's offline. Run
+**Cloudflare → Configure App Deployment** on another relay first.
+
+On the phone, **Settings → Updates** names the connected publisher. If the
+app is behind and no relay can publish it from this phone, Settings shows
+the setup menu command and explains whether the last known owner is disconnected,
+the phone has read-only access, or the relay reports a configuration problem.
+If the owner is unknown, it says “No connected relay can publish this app.”
+
+A Rex or herdr-app owner checks that it can install the release before
+publishing. The owner publishes and verifies the public app before installing
+and restarting the relay. If publication or verification fails, installation
+stops. If installation fails afterward, the hosted app stays published. Fix
+the cause, check for updates again and retry the relay update.
 
 Public verification waits for the target release descriptor, then checks the
 canonical entry, JavaScript, and stylesheet URLs without cache-busting queries.
@@ -163,6 +221,11 @@ without being asked, or `false` to refuse. Otherwise it names the credential to
 set and offers to take a different origin.
 
 ## Release checks and app reloads
+
+Removing the TUI relay deletes its private GitHub token file with its
+configuration. Moving app deployment doesn't copy the token. Without a token
+of its own, a herdr-app or Rex relay checks releases unauthenticated, subject
+to GitHub's lower API rate limits.
 
 Release checks use the GitHub API. When an unauthenticated request is rate
 limited, they fall back to the public `releases/latest` redirect for the stable

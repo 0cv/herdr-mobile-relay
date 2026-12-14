@@ -74,6 +74,20 @@ func TestCommandBoundaries(t *testing.T) {
 		}
 	})
 
+	t.Run("app deployment check", func(t *testing.T) {
+		const origin = "https://app.example.test"
+		for _, args := range [][]string{{"app-deploy-check"}, {"app-deploy-check", origin, origin}} {
+			result := runCommandSubprocess(t, args...)
+			if result.exitCode != 2 || !strings.Contains(string(result.stderr), "usage: herdr-mobile-relay app-deploy-check ORIGIN") {
+				t.Fatalf("%v: exit code = %d, stderr = %q", args, result.exitCode, result.stderr)
+			}
+		}
+		result := runCommandSubprocess(t, "app-deploy-check", origin)
+		if result.exitCode != 1 || !strings.Contains(string(result.stderr), "The verified release manifest is unavailable") {
+			t.Fatalf("unconfigured deployment: exit code = %d, stderr = %q", result.exitCode, result.stderr)
+		}
+	})
+
 	t.Run("version json", func(t *testing.T) {
 		t.Setenv("HERDR_RELAY_LOG_LEVEL", "verbose")
 		t.Setenv("JOURNAL_STREAM", "")

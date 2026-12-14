@@ -78,10 +78,11 @@ func Run(
 	if profile.MenuOpen(initialState) || profile.PickerOpen(initialState) {
 		return Result{}, ErrPickerOpen
 	}
-	// Preserve a pending prompt instead of rejecting the copy or appending /copy
-	// to it. The prompt is restored after the response-copy transaction finishes.
 	composer, foundComposer := profile.ComposerText(initialState)
 	composerNeedsRestore := foundComposer && composer != ""
+	if composerNeedsRestore && len(profile.ComposerClearKeys) == 0 {
+		return Result{}, ErrComposerBusy
+	}
 	if profile.IdleLayout != nil && !profile.IdleLayout.MatchString(initialState) {
 		return Result{}, ErrComposerBusy
 	}
@@ -109,20 +110,11 @@ func Run(
 			err = errors.Join(err, fmt.Errorf("restore clipboard: %w", restoreErr))
 		}
 	}()
-	var composerCleared bool
 	if composerNeedsRestore {
-		clearKeys := profile.ComposerClearKeys
-		if len(clearKeys) == 0 {
-			clearKeys = []string{"Escape"}
-		}
-		if err := pane.SendKeys(ctx, paneID, clearKeys); err != nil {
+		if err := pane.SendKeys(ctx, paneID, profile.ComposerClearKeys); err != nil {
 			return Result{}, fmt.Errorf("clear agent composer: %w", err)
 		}
-		composerCleared = true
 		defer func() {
-			if !composerCleared {
-				return
-			}
 			if restoreErr := restoreComposerIfEmpty(ctx, pane, paneID, profile, composer); restoreErr != nil {
 				if err == nil {
 					result = Result{}
@@ -132,15 +124,13 @@ func Run(
 				err = errors.Join(err, fmt.Errorf("restore agent composer: %w", restoreErr))
 			}
 		}()
-		if len(profile.ComposerClearKeys) > 0 {
-			clearedSnapshot, err := readPane(ctx, pane, paneID)
-			if err != nil {
-				return Result{}, fmt.Errorf("verify agent composer clear: %w", err)
-			}
-			clearedText, found := profile.ComposerText(clearedSnapshot)
-			if !found || clearedText != "" {
-				return Result{}, errors.New("verify agent composer clear: composer remains non-empty")
-			}
+		clearedSnapshot, err := readPane(ctx, pane, paneID)
+		if err != nil {
+			return Result{}, fmt.Errorf("verify agent composer clear: %w", err)
+		}
+		clearedText, found := profile.ComposerText(clearedSnapshot)
+		if !found || clearedText != "" {
+			return Result{}, errors.New("verify agent composer clear: composer remains non-empty")
 		}
 	}
 
@@ -238,6 +228,9 @@ func waitForFreshConfirmation(
 		}
 		snapshot, err := readPane(waitCtx, pane, paneID)
 		if err != nil {
+			if timeout := timeoutErr(); timeout != nil {
+				return nil, timeout
+			}
 			return nil, fmt.Errorf("read pane after copy confirmation: %w", err)
 		}
 		state := profile.CleanSnapshot(snapshot)

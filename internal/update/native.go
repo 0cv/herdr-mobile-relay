@@ -16,26 +16,37 @@ import (
 
 const restartScript = "relay/restart-services.sh"
 
+func checkNativeInstall(
+	ctx context.Context, job Job, expected relayrelease.Manifest,
+	verify func(context.Context, string, relayrelease.Manifest) error,
+) (string, relayrelease.Manifest, error) {
+	previous, installed, err := loadCurrentRelease(job.ReleaseRoot)
+	if err != nil {
+		return "", relayrelease.Manifest{}, err
+	}
+	if err := verify(ctx, job.HealthURL, installed); err != nil {
+		return "", relayrelease.Manifest{}, fmt.Errorf("current release does not match the running relay; restart the installed service before updating: %w", err)
+	}
+	if NewerVersion(installed.Version, expected.Version) {
+		return "", relayrelease.Manifest{}, fmt.Errorf("refusing to downgrade the installed release from %s to %s", installed.Version, expected.Version)
+	}
+	if _, ok := expected.Files[restartScript]; !ok {
+		return "", relayrelease.Manifest{}, errors.New("target release has no service restart script")
+	}
+	return previous, installed, nil
+}
+
 func installNative(
 	ctx context.Context, job Job, staged stagedRelease,
 	verify func(context.Context, string, relayrelease.Manifest) error,
 ) error {
-	previous, installed, err := loadCurrentRelease(job.ReleaseRoot)
+	expected := staged.Manifest
+	previous, installed, err := checkNativeInstall(ctx, job, expected, verify)
 	if err != nil {
 		return err
 	}
 	releases := filepath.Dir(previous)
 	root := filepath.Dir(releases)
-	if err := verify(ctx, job.HealthURL, installed); err != nil {
-		return fmt.Errorf("current release does not match the running relay; restart the installed service before updating: %w", err)
-	}
-	expected := staged.Manifest
-	if NewerVersion(installed.Version, expected.Version) {
-		return fmt.Errorf("refusing to downgrade the installed release from %s to %s", installed.Version, expected.Version)
-	}
-	if _, ok := expected.Files[restartScript]; !ok {
-		return errors.New("target release has no service restart script")
-	}
 
 	target := filepath.Join(releases, expected.Version+"-"+expected.Revision+"-"+strings.ReplaceAll(expected.Target, "/", "-"))
 	if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {

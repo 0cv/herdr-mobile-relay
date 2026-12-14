@@ -81,14 +81,14 @@ func TestRexSessionReport(t *testing.T) {
 	t.Setenv("HOME", home)
 	const uuid = "00000000-0000-0000-0000-000000000001"
 	dir := filepath.Join(home, ".local/state/herdr-mobile-relay/rex-sessions")
-	path := filepath.Join(dir, uuid+".json")
-	reportRexSession(t.Context(), "block:"+uuid, "unrelated", os.Getpid())
+	path := filepath.Join(dir, uuid+".claude.json")
+	reportRexSession(t.Context(), "block:"+uuid, "claude", "unrelated", os.Getpid())
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("unrelated hook: %v", err)
 	}
 	var previous os.FileInfo
 	for _, id := range []string{"first", "second"} {
-		reportRexSession(t.Context(), "block:"+uuid, id, os.Getppid())
+		reportRexSession(t.Context(), "block:"+uuid, "claude", id, os.Getppid())
 		info, err := os.Stat(path)
 		if err != nil {
 			t.Fatal(err)

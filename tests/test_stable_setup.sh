@@ -640,6 +640,48 @@ test_separate_readiness_timeouts() {
     pass "DNS and HTTPS readiness use independent waits and both suppress QR on timeout"
 }
 
+test_deployment_teardown() {
+    new_case
+    local config="$HOME/custom" units="$HOME/.config/systemd/user" rex="$HOME/.config/herdr-mobile-relay-rex"
+    local service="$units/herdr-mobile-relay.service" speech="$XDG_CACHE_HOME/herdr-mobile-relay/speech"
+    export HERDR_RELAY_ENV="$config/relay.env" HERDR_STABLE_STATE_FILE="$config/stable-setup.json"
+    mkdir -p "$config" "$rex" "$speech"
+    run_setup
+    [ "$STATUS" -eq 0 ] || fail "wizard setup before deployment move"
+    printf 'product=herdr-mobile-relay\nroot=%s\n' "$config" > "$config/.herdr-mobile-relay-installation"
+    printf 'product=herdr-mobile-relay\nroot=%s\n' "${speech%/*}" > "${speech%/*}/.herdr-mobile-relay-installation"
+    chmod 600 "$config/.herdr-mobile-relay-installation" "${speech%/*}/.herdr-mobile-relay-installation"
+    printf 'voice\n' > "$speech/voice"
+    printf 'Environment="HERDR_RELAY_ENV=%s/relay.env"\n' "$rex" > "$units/herdr-mobile-relay-rex.service"
+    printf 'HERDR_RELAY_TOKEN=paired\n' > "$rex/relay.env"
+    cp "$HERDR_RELAY_ENV" "$CASE_DIR/prior"
+    printf 'HERDR_APP_DEPLOY_ORIGIN=https://app.example.test\nCLOUDFLARE_API_TOKEN=secret\nCLOUDFLARE_ACCOUNT_ID=account\n' > "$CASE_DIR/deploy"
+    cat "$CASE_DIR/deploy" >> "$HERDR_RELAY_ENV"
+    cp -R "$config" "$CASE_DIR/before"
+    cp "$service" "$CASE_DIR/unit"
+    : > "$STUB_LOG"
+    if HERDR_STABLE_TEARDOWN_YES=1 "$TEST_RELAY_DIR/stable-teardown.sh" > "$OUTPUT" 2>&1; then
+        fail "teardown accepted deployment owner"
+    fi
+    assert_contains "$OUTPUT" 'Cloudflare → Configure App Deployment'
+    diff -r "$CASE_DIR/before" "$config"
+    cmp "$service" "$CASE_DIR/unit"
+    [ ! -s "$STUB_LOG" ] || fail "deployment guard reached service or tunnel"
+    cat "$CASE_DIR/deploy" >> "$rex/relay.env"
+    cp "$rex/relay.env" "$CASE_DIR/paired"
+    cp "$CASE_DIR/prior" "$HERDR_RELAY_ENV"
+    STUB_DNS_MODE=never HERDR_STABLE_TEARDOWN_YES=1 "$TEST_RELAY_DIR/stable-teardown.sh" > "$OUTPUT" 2>&1
+    test ! -e "$HERDR_RELAY_ENV"
+    test ! -e "$service"
+    printf '#!/bin/sh\ncase "$*" in *is-active*) exit 1 ;; esac\n' > "$BIN/systemctl"
+    "$TEST_RELAY_DIR/uninstall.sh" <<< y > "$OUTPUT" 2>&1
+    test ! -e "$config"
+    cmp "$rex/relay.env" "$CASE_DIR/paired"
+    assert_contains "$units/herdr-mobile-relay-rex.service" "$rex/relay.env"
+    assert_contains "$speech/voice" voice
+    pass "wizard teardown and TUI removal protect deployment, pairing and speech"
+}
+
 test_teardown_ownership_and_dns_retention() {
     new_case
     "$TEST_RELAY_BIN" stable-state init "$HERDR_STABLE_STATE_FILE" "$HERDR_RELAY_ENV"
@@ -672,6 +714,7 @@ test_teardown_ownership_and_dns_retention() {
     [ "$STATUS" -eq 0 ] || { sed -n '1,240p' "$OUTPUT" >&2; fail "setup before recorded relay teardown"; }
     assert_not_contains "$STUB_LOG" ' tunnel delete '
     export STUB_DNS_MODE=never
+    printf 'HERDR_APP_DEPLOY_ORIGIN=https://app.example.test\n' >> "$HERDR_RELAY_ENV"
     set +e
     HERDR_STABLE_TEARDOWN_YES=1 "$TEST_RELAY_DIR/stable-teardown.sh" > "$OUTPUT" 2>&1
     STATUS=$?
@@ -770,7 +813,7 @@ test_core_refuses_old_release() {
     pass "core stable setup refuses an old relay release before changing anything"
 }
 
-echo "1..20"
+echo "1..21"
 test_secondary_instance hc 8377
 test_secondary_instance rex 8379
 test_core_refuses_old_release
@@ -790,4 +833,5 @@ test_interrupted_route_resume
 test_health_mismatch_suppresses_qr
 test_inventory_failure_suppresses_qr
 test_separate_readiness_timeouts
+test_deployment_teardown
 test_teardown_ownership_and_dns_retention

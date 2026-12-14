@@ -32,13 +32,14 @@ commands below.
   resizing its window. Releasing the lease restores the previous viewer's size.
 - Pi slash commands, activity, and the Conversation view (history and live)
   when Pi runs in a core terminal with the Pi bridge installed. Pi's session is
-  learned from its bridge, so it needs the bridge from this release. The TUI
-  relay owns the shared Pi extension.
+  learned from its bridge, so it needs the bridge from this release. The installed
+  core service offers **Pi Integration** unless the Herdr TUI or Rex service
+  is installed, even if stopped. Reconnect after installing or removing a service
+  to see the switch. For foreground core without a switch, use the [Pi CLI](updates.md#pi-integration).
 
 The phone hides actions that core does not support: agent identity renaming;
-tab creation and close; creating and closing workspaces, and worktrees; the Pi
-integration switch; and app deployment. Foreground (Quick Start) core relays
-must be updated manually.
+tab creation and close; creating and closing workspaces, and worktrees.
+Foreground (Quick Start) core relays must be updated manually.
 
 ## Turn feedback on core
 
@@ -69,7 +70,7 @@ installed release.
 
 | Agent | How its session is found | What the user does |
 | --- | --- | --- |
-| Pi | Pi bridge; used when no label session applies. | Install this release's bridge through the TUI relay, which owns the shared extension; reload Pi. |
+| Pi | Pi bridge. | Enable **Pi Integration** in Settings, then reload Pi. |
 | Claude Code | `SessionStart` hook in `~/.claude/settings.json`. | Restart Claude Code. |
 | Codex | `SessionStart` hook in `~/.codex/hooks.json`, after the first prompt of each start or resume. | Enable `[features] hooks = true` (also enabled by Herdr) and trust the hook in `/hooks`. Phone-started Codex needs nothing extra: the core relay adds `--no-daemon`. For desktop starts, use `codex --no-daemon`. |
 | Cursor | Flat `sessionStart` hook in `~/.cursor/hooks.json`. | Restart cursor-agent. Appears only once Herdr recognises it; it sends no OSC 7501 status. |
@@ -84,9 +85,9 @@ installed release.
 Run `herdr-mobile-relay agent-hooks uninstall` to remove the relay's hooks.
 Other hooks are preserved; missing config directories are skipped. Hooks do nothing outside core and [Rex](rex.md#conversation) terminals. In core terminals they use `HC_TERMINAL_ID`
 and `HC_TERMINAL_SOCKET`, verify foreground PID ancestry, and write
-`herdr-mobile-relay.session` and `herdr-mobile-relay.pid` together. Labels
-apply only while that PID stays foreground; missing, stale or ambiguous
-session evidence leaves Conversation unavailable.
+`herdr-mobile-relay.session.<agent>` and `herdr-mobile-relay.pid.<agent>` together.
+Labels apply only to that agent while its PID stays in the foreground.
+Missing, stale or ambiguous session evidence leaves Conversation unavailable.
 
 Codex shows "1 hook needs review before it can run" until approved in `/hooks`.
 Approval lives under `[hooks.state]` in `~/.codex/config.toml`; the installer
@@ -163,7 +164,7 @@ one, it first asks what the phone should control:
 
 - **Herdr TUI**: the usual menu.
 - **Herdr app (core)**: Cloudflare (temporary tunnel, stable tunnel, change
-  hostname, remove) and Tailscale on port 8444. No WebRTC and no app deployment.
+  hostname, remove, Configure App Deployment) and Tailscale on port 8444. No WebRTC.
 - **Rex**: Cloudflare and Tailscale on port 8445. See the [Rex guide](rex.md).
 - **Both** (with the two relay names) or **All three**: set up stable Cloudflare
   or Always on Tailscale for each relay in turn. Show QR and Show Full Status
@@ -257,9 +258,12 @@ phone. The core computer's label gets " (core)" automatically.
 **Prefix every table command with `HERDR_RELAY_BACKEND=hc`.** Turn off Tailscale
 or tear down the stable Cloudflare tunnel before removing the service. Full
 core uninstall preserves the shared release, CLI, TUI plugin, Pi extension and
-agent hooks. Full TUI uninstall refuses while the core service remains installed;
-remove core first.
+agent hooks.
+
+To remove only the Herdr TUI relay while the core service stays installed, follow
+[Remove only the Herdr TUI relay](rex.md#remove-only-the-herdr-tui-relay).
 
 WebRTC gateway transport is refused on core, and the Herdr plugin's build and
-pane launchers, app deployment and Pi integration management are TUI-only.
+pane launchers are TUI-only.
+An installed core relay can [publish a separately hosted phone app](updates.md#the-deployment-owner-role).
 Installed core services support [phone updates after a one-time manual upgrade](updates.md#update-relays-from-the-phone).

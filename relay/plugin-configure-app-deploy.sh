@@ -3,10 +3,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+requested_env="${HERDR_RELAY_ENV:-}"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-adopt_installed_service_env announce
+if [ -z "$requested_env" ]; then
+    unset HERDR_RELAY_ENV
+    adopt_installed_service_env announce
+fi
 
 if ! "$SCRIPT_DIR/configure-app-deploy.sh"; then
     echo ""

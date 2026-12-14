@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/0cv/herdr-mobile-relay/internal/herdr"
@@ -442,53 +443,38 @@ func TestRunRejectsRegressedPaneRevisionAndRestoresClipboard(t *testing.T) {
 		t.Fatalf("clipboard writes = %q, want restored original", writes)
 	}
 }
-func TestRunPreservesBusyComposer(t *testing.T) {
-	response := []byte("Codex response")
-	pane := &fakePane{snapshots: []string{
-		"› Summarize recent commits",
-		"› /copy",
-		"Copied last message to clipboard\n› ",
-	}}
-	profile, ok := slashcmd.CopyProfileFor("codex", "")
-	if !ok {
-		t.Fatal("missing Codex copy profile")
-	}
-	reads := 0
-	var writes [][]byte
-	result, err := Run(
-		context.Background(),
-		"pane-codex-prompt",
-		profile,
-		pane,
-		func(context.Context) ([]byte, error) {
-			reads++
-			if reads == 1 {
-				return []byte("before"), nil
-			}
-			return response, nil
-		},
-		func(_ context.Context, data []byte) error {
-			writes = append(writes, append([]byte(nil), data...))
+func TestRunRefusesBusyCodexComposer(t *testing.T) {
+	pane := &fakePane{snapshots: []string{"› hello"}}
+	profile, _ := slashcmd.CopyProfileFor("codex", "")
+	_, err := Run(context.Background(), "pane-codex", profile, pane,
+		func(context.Context) ([]byte, error) { return nil, nil },
+		func(context.Context, []byte) error {
+			t.Fatal("unexpected clipboard write")
 			return nil
-		},
-		1,
-		nil,
-	)
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
+		}, 1, nil)
+	if !errors.Is(err, ErrComposerBusy) {
+		t.Fatalf("Run() error = %v, want ErrComposerBusy", err)
 	}
-	if result.Text != string(response) || result.Source != "clipboard" {
-		t.Fatalf("Run() result = %+v, want copied response", result)
+	if len(pane.texts) != 0 || len(pane.keys) != 0 {
+		t.Fatalf("unexpected input: texts = %q, keys = %v", pane.texts, pane.keys)
 	}
-	if !reflect.DeepEqual(pane.texts, []string{"/copy", "Summarize recent commits"}) {
-		t.Fatalf("sent text = %v, want copy command and restored prompt", pane.texts)
-	}
-	if !reflect.DeepEqual(pane.keys, [][]string{{"Escape"}, {"Enter"}}) {
-		t.Fatalf("sent keys = %v, want composer clear and command submission", pane.keys)
-	}
-	if len(writes) != 2 || string(writes[1]) != "before" {
-		t.Fatalf("clipboard writes = %q, want sentinel then original", writes)
-	}
+}
+
+type blockingPane struct{ fakePane }
+
+func (*blockingPane) ReadPane(ctx context.Context, _ string, _ int, _ string) (herdr.PaneRead, error) {
+	<-ctx.Done()
+	return herdr.PaneRead{}, ctx.Err()
+}
+
+func TestWaitForFreshConfirmationDeadlineDuringRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		profile, _ := slashcmd.CopyProfileFor("hermes", "")
+		_, err := waitForFreshConfirmation(t.Context(), &blockingPane{}, "pane", profile, "", copiedResponse{})
+		if !errors.Is(err, ErrNoCopy) {
+			t.Fatalf("waitForFreshConfirmation() error = %v, want ErrNoCopy", err)
+		}
+	})
 }
 
 func TestRunEscapesAnAbortedPostSubmissionPicker(t *testing.T) {
@@ -703,44 +689,57 @@ func TestRunPiRejectsUnverifiedIdleLayoutBeforeInjection(t *testing.T) {
 	}
 }
 
-func TestRunPiAcceptsRecordedIdleLayout(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("testdata", "pi-direct-real.ansi"))
-	if err != nil {
-		t.Fatal(err)
+func TestRunSubmitsCopyInRecordedPiLayouts(t *testing.T) {
+	tests := []struct {
+		name      string
+		snapshots []string
+	}{
+		{name: "powerline footer", snapshots: []string{"pi-powerline-idle.ansi", "pi-powerline-copy-typed.ansi", "pi-powerline-confirmation.ansi"}},
+		// Pi replaces its previous confirmation, so a repeated copy ends on the screen it started from.
+		{name: "default repeat", snapshots: []string{"pi-default-confirmation.ansi", "pi-default-copy-typed.ansi", "pi-default-confirmation.ansi"}},
 	}
-	const confirmation = "Copied last agent message to clipboard"
-	initial := strings.Replace(string(content), confirmation, "", 1)
-	response := []byte("Pi response")
-	pane := &fakePane{snapshots: []string{initial, string(content)}}
-	profile, ok := slashcmd.CopyProfileFor("pi", "")
-	if !ok {
-		t.Fatal("missing Pi copy profile")
-	}
-	reads := 0
-	result, err := Run(
-		context.Background(),
-		"pane-pi",
-		profile,
-		pane,
-		func(context.Context) ([]byte, error) {
-			reads++
-			if reads == 1 {
-				return []byte("before"), nil
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			pane := &fakePane{}
+			for _, name := range test.snapshots {
+				content, err := os.ReadFile(filepath.Join("testdata", name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				pane.snapshots = append(pane.snapshots, string(content))
 			}
-			return response, nil
-		},
-		func(context.Context, []byte) error { return nil },
-		1,
-		nil,
-	)
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if result.Text != string(response) || result.Source != "clipboard" {
-		t.Fatalf("Run() result = %+v, want recorded Pi clipboard response", result)
-	}
-	if !reflect.DeepEqual(pane.texts, []string{"/copy"}) {
-		t.Fatalf("sent text = %v, want /copy", pane.texts)
+			profile, ok := slashcmd.CopyProfileFor("pi", "")
+			if !ok {
+				t.Fatal("missing Pi copy profile")
+			}
+			response := []byte("probe **bold** done")
+			reads := 0
+			result, err := Run(
+				context.Background(),
+				"pane-pi",
+				profile,
+				pane,
+				func(context.Context) ([]byte, error) {
+					reads++
+					if reads == 1 {
+						return []byte("before"), nil
+					}
+					return response, nil
+				},
+				func(context.Context, []byte) error { return nil },
+				1,
+				nil,
+			)
+			if err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+			if result.Text != string(response) || result.Source != "clipboard" {
+				t.Fatalf("Run() result = %+v, want recorded Pi clipboard response", result)
+			}
+			if !reflect.DeepEqual(pane.texts, []string{"/copy"}) || !reflect.DeepEqual(pane.keys, [][]string{{"Enter"}}) {
+				t.Fatalf("sent text = %v keys = %v, want /copy then Enter", pane.texts, pane.keys)
+			}
+		})
 	}
 }
 
@@ -879,6 +878,40 @@ func TestRunUsesRecordedOmpPicker(t *testing.T) {
 	}
 	if !reflect.DeepEqual(pane.keys, [][]string{{"Enter"}}) {
 		t.Fatalf("keys = %v, want OMP picker acceptance", pane.keys)
+	}
+}
+
+func TestRunUsesRecordedCodex0177PickerAndConfirmation(t *testing.T) {
+	pane := &fakePane{}
+	for _, state := range []string{"idle", "copy-typed", "picker", "confirmation"} {
+		data, err := os.ReadFile(filepath.Join("testdata", "codex-0.177-"+state+".ansi"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pane.snapshots = append(pane.snapshots, string(data))
+	}
+	profile, _ := slashcmd.CopyProfileFor("codex", "")
+	const response = "# Title\n\n```sh\necho hi\n```\nDone **now**."
+	clipboard := []byte("before")
+	pane.onSendKeys = func() {
+		if len(pane.keys) == 2 {
+			clipboard = []byte(response)
+		}
+	}
+	result, err := Run(context.Background(), "pane-codex", profile, pane,
+		func(context.Context) ([]byte, error) { return clipboard, nil },
+		func(_ context.Context, data []byte) error {
+			clipboard = data
+			return nil
+		}, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result != (Result{Text: response, Source: "clipboard", Chars: 40, Lines: 6}) {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if !reflect.DeepEqual(pane.texts, []string{"/copy"}) || !reflect.DeepEqual(pane.keys, [][]string{{"Enter"}, {"Enter"}}) {
+		t.Fatalf("unexpected input: texts = %q, keys = %v", pane.texts, pane.keys)
 	}
 }
 

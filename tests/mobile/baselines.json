@@ -6,6 +6,22 @@
   },
   "baselines": [
     {
+      "name": "0.29.4",
+      "version": "0.29.4",
+      "assets": 578,
+      "sourceRelease": "v0.29.4",
+      "sourceCommit": "27c0c31bc04eb73530b28e64f5a4c1cb56549901",
+      "archive": "herdr-mobile-relay_0.29.4_linux_amd64.tar.gz",
+      "url": "https://github.com/0cv/herdr-mobile-relay/releases/download/v0.29.4/herdr-mobile-relay_0.29.4_linux_amd64.tar.gz",
+      "archiveSha256": "62122006886ebcb3c3866d8b7e3e3b02abd521e69eb49880f3f6ac959d518fb7",
+      "webHash": "7523bcc3293a2c52a52fd59266f47702cb40903cb52850d18808d481ef603600",
+      "revision": "27c0c31bc04eb73530b28e64f5a4c1cb56549901",
+      "entry": "/builds/0.29.4-578-84b7c6cd2a1f6804/index.html",
+      "script": "/assets/app-aac3821038ad28c03571e94e744ab14e15d35fdb3028cebb7dd315390fea6571.js",
+      "style": "/assets/app-91e064710304cc5a7ddf61193575dbe79044f790894cd2c6bfb08c1d2548a796.css",
+      "build": "84b7c6cd2a1f6804ae6d3d493c713516fdecd5043189dea5a6eb358db4a37feb"
+    },
+    {
       "name": "0.29.3",
       "version": "0.29.3",
       "assets": 576,
@@ -20,22 +36,6 @@
       "script": "/assets/app-10ef0999c464e5dd74ba33c06f2e46ef937d8a586dc88b939511af8760859ffc.js",
       "style": "/assets/app-91e064710304cc5a7ddf61193575dbe79044f790894cd2c6bfb08c1d2548a796.css",
       "build": "da814bbad63c855b47ac4b1e3a3fa5eba4ea5fa6921f4b3c8b750e04745f894a"
-    },
-    {
-      "name": "0.29.2",
-      "version": "0.29.2",
-      "assets": 575,
-      "sourceRelease": "v0.29.2",
-      "sourceCommit": "f83334cefe24457795d643f39276cfefe756a53e",
-      "archive": "herdr-mobile-relay_0.29.2_linux_amd64.tar.gz",
-      "url": "https://github.com/0cv/herdr-mobile-relay/releases/download/v0.29.2/herdr-mobile-relay_0.29.2_linux_amd64.tar.gz",
-      "archiveSha256": "2469151dc5bb59216dbe2b793d4a25743b07c09dfcc71d9707118564d10a85ff",
-      "webHash": "d44c40de164b08b116883d69c1051246b90c7aa07f0c5ce46b926babdf9d69ad",
-      "revision": "f83334cefe24457795d643f39276cfefe756a53e",
-      "entry": "/builds/0.29.2-575-ed2052f026c37a1e/index.html",
-      "script": "/assets/app-067d8451783cfb8c9116d09d4fcae4ba17d072b05f28c0a480758dff1478d522.js",
-      "style": "/assets/app-51d809f9ce00c08aad9c58852490759c8a5c4e7d4e1bd13088647228660488f8.css",
-      "build": "ed2052f026c37a1e6034c269b528cea068e950c580cb2fa69453068077258e70"
     }
   ]
 }

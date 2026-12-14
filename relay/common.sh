@@ -494,6 +494,50 @@ relay_service_file() {
     esac
 }
 
+other_relay_installed() {
+    local suffix RELAY_SYSTEMD_LABEL RELAY_LAUNCHD_LABEL
+    for suffix in '' -hc -rex; do
+        [ "$suffix" != "$RELAY_INSTANCE_SUFFIX" ] || continue
+        RELAY_SYSTEMD_LABEL="herdr-mobile-relay$suffix.service"
+        RELAY_LAUNCHD_LABEL="com.$RELAY_SYSTEMD_LABEL"
+        if [ -f "$(relay_service_file)" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+guard_deployment_owner() {
+    local env_file service_env origin
+    other_relay_installed || return 0
+    service_env="$(installed_service_env_file)" || return 1
+    for env_file in "$service_env" "$1"; do
+        [ -f "$env_file" ] || continue
+        if [ ! -r "$env_file" ]; then
+            echo "Cannot check deployment settings in $env_file" >&2
+            return 1
+        fi
+        origin="$(env_file_value "$env_file" HERDR_APP_DEPLOY_ORIGIN)" || return 1
+        if [ -n "$origin" ]; then
+            echo "This relay publishes the phone app. Run Cloudflare → Configure App Deployment on another relay first." >&2
+            return 1
+        fi
+        [ "$env_file" != "$1" ] || break
+    done
+}
+
+teardown_env_file() {
+    local script_dir="$1" env_file="${HERDR_RELAY_ENV:-}"
+    if [ -z "$env_file" ]; then
+        env_file="${HERDR_PLUGIN_CONFIG_DIR:-}/relay.env"
+        if [ -z "${HERDR_PLUGIN_CONFIG_DIR:-}" ] || [ ! -f "$env_file" ]; then
+            env_file="$script_dir/.env"
+        fi
+    fi
+    guard_deployment_owner "$env_file" || return 1
+    relay_env_file "$script_dir"
+}
+
 relay_transport() {
     local env_file="$1"
 
@@ -549,6 +593,20 @@ select_instance() {
     export HERDR_RELAY_BACKEND="$backend"
     resolve_relay_instance
 }
+
+backend_service_env_file() (
+    local service file
+    unset HERDR_RELAY_ENV HERDR_PLUGIN_CONFIG_DIR HERDR_RELAY_PORT HERDR_GATEWAY_URL
+    select_instance "$1" || return 1
+    service="$(relay_service_file)" || return 1
+    [ -f "$service" ] || return 0
+    file="$(installed_service_env_file)" || file=""
+    if [ -z "$file" ]; then
+        echo "Cannot determine the configuration path from $service." >&2
+        return 1
+    fi
+    printf '%s\n' "$file"
+)
 
 adopt_installed_service_env() {
     local service_env
@@ -1864,9 +1922,9 @@ record_phone_app_origin() {
     (
         umask 077
         trap 'rm -f "$temporary"' EXIT
-        printf '%s\n' "$origin" > "$temporary"
-        chmod 600 "$temporary"
-        mv "$temporary" "$target"
+        printf '%s\n' "$origin" > "$temporary" || exit 1
+        chmod 600 "$temporary" || exit 1
+        mv "$temporary" "$target" || exit 1
         trap - EXIT
     )
 }

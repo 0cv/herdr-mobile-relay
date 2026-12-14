@@ -12,6 +12,7 @@ import (
 )
 
 func TestCoreBackendCapabilities(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	s := testServer()
 	s.cfg.Backend = "hc"
 	want := s.effectiveCapabilitiesFor(herdr.ServerStatus{})
@@ -32,6 +33,7 @@ func TestCoreBackendCapabilities(t *testing.T) {
 }
 
 func TestRexDoesNotAdvertiseStopTurn(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	s := testServer()
 	s.cfg.Backend = "rex"
 	if slices.Contains(s.effectiveCapabilitiesFor(rex.New("/nonexistent/rex.sock").CapabilityStatus()), "interrupt_turn") {
@@ -40,11 +42,13 @@ func TestRexDoesNotAdvertiseStopTurn(t *testing.T) {
 }
 
 func TestTUIBackendCapabilities(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("HERDR_RELAY_INSTALLED_SERVICE", "")
 	s := testServer()
 	client := herdr.NewClient("/nonexistent/herdr", t.TempDir()+"/missing.sock")
 	defer client.Close()
 	want := []string{
-		"pi_integration", "attention_classification", "clear_activities",
+		"attention_classification", "clear_activities",
 		"directory_browser", "workspace_management", "worktree_management",
 		"structured_questions", "slash_commands",
 		"conversation_history", "conversation_activity", "conversation_edit_diffs", "workspace_inspection",
@@ -76,4 +80,8 @@ func TestTUIBackendCapabilities(t *testing.T) {
 	assertCapabilities("failed refresh")
 	client.InvalidateLiveCapabilities()
 	assertCapabilities("invalidation")
+	installPiService(t, s.home, "rex")
+	if slices.Contains(s.effectiveCapabilitiesFor(client.CapabilityStatus()), "pi_integration") {
+		t.Fatal("foreground relay inherited Pi integration from the TUI backend")
+	}
 }

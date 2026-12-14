@@ -108,7 +108,7 @@ func Run(agent string, input io.Reader) {
 			}
 			info, err := rex.New(addr).PaneProcessInfoFresh(ctx, block)
 			if err == nil {
-				reportRexSession(ctx, block, id, info.ForegroundProcessGroupID)
+				reportRexSession(ctx, block, agent, id, info.ForegroundProcessGroupID)
 			}
 			return
 		}
@@ -121,7 +121,7 @@ func Run(agent string, input io.Reader) {
 		if !ancestor(ctx, pid, os.Getpid(), parentPID) {
 			return
 		}
-		_ = client.ReportSession(ctx, terminal, id, pid)
+		_ = client.ReportSession(ctx, terminal, agent, id, pid)
 	}()
 	select {
 	case <-done:
@@ -129,9 +129,9 @@ func Run(agent string, input io.Reader) {
 	}
 }
 
-func reportRexSession(ctx context.Context, block, session string, pid int) {
+func reportRexSession(ctx context.Context, block, agent, session string, pid int) {
 	if ancestor(ctx, pid, os.Getpid(), parentPID) {
-		_ = rex.WriteSessionRecord(block, session, pid)
+		_ = rex.WriteSessionRecord(block, agent, session, pid)
 	}
 }
 

@@ -1,6 +1,7 @@
 package slashcmd
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,7 +16,6 @@ type CopyProfile struct {
 	Confirmation        *regexp.Regexp
 	Composer            *regexp.Regexp
 	ComposerPlaceholder *regexp.Regexp
-	ComposerOptional    bool
 	ComposerClearKeys   []string
 	IdleLayout          *regexp.Regexp
 	SecondaryPath       string
@@ -35,6 +35,10 @@ const HermesPlaceholderPattern = `^\s*(?:(?:\[[a-z0-9_-]+\]|[a-z0-9_-]+)\s+)?[�
 	`type / to browse commands, or ctrl\+p for the palette` +
 	`)\s*$`
 
+// Pi draws its editor between two full-width rules with only footer lines below.
+// Extensions such as pi-powerline-footer prefix it with "> " and change the footer.
+const piEditorPattern = `(?m)^[ \t]*─{20,}[ \t]*\n[ \t]*(?:>[ \t]+)?%s[ \t]*\n[ \t]*─{20,}[ \t]*(?:\n[ \t]*(?:[^─\s][^\n]*)?)*\z`
+
 var copyProfiles = map[string]CopyProfile{
 	"hermes": {
 		Confirmation:        regexp.MustCompile(`(?im)copied\s+assistant\s+response\s+#(?P<index>[0-9]+)\s+to\s+clipboard`),
@@ -47,9 +51,10 @@ var copyProfiles = map[string]CopyProfile{
 		Composer:     regexp.MustCompile(`(?m)^\s*❯\s*(?P<text>.*?)\s*$`),
 	},
 	"codex": {
-		Confirmation:        regexp.MustCompile(`(?im)copied\s+last\s+message\s+to\s+clipboard`),
+		PostSubmission:      regexp.MustCompile(`(?m)^[ \t]*Copy whole response[ \t]*\r?\n[^\r\n]*enter copy · esc close[ \t]*\r?$`),
+		Confirmation:        regexp.MustCompile(`(?im)copied\s+(?:last\s+message\s+to|(?P<chars>[0-9]+)\s+chars\s+to\s+host)\s+clipboard`),
 		Composer:            regexp.MustCompile(`(?m)^\s*›\s*(?P<text>.*?)\s*$`),
-		ComposerPlaceholder: regexp.MustCompile(`(?m)^\s*›\s*Use\s+/skills\b.*$`),
+		ComposerPlaceholder: regexp.MustCompile(`(?m)^\s*›\s*(?:Use\s+/skills\b.*|Ask Codex to do anything|Ask a follow-up question)\s*$`),
 	},
 	"kimi": {
 		Confirmation: regexp.MustCompile(`(?im)copied\s+(?:to\s+clipboard\s*\(|via\s+terminal\s+escape\s+sequence\s+\(unverified,\s*)(?P<chars>[0-9]+)\s+characters?\)?\.?`),
@@ -74,12 +79,9 @@ var copyProfiles = map[string]CopyProfile{
 		),
 	},
 	"pi": {
-		Confirmation:     regexp.MustCompile(`(?im)copied\s+last\s+agent\s+message\s+to\s+clipboard`),
-		Composer:         regexp.MustCompile(`(?m)^\s*❯\s*(?P<text>(?:/[^\r\n]*)?)\s*$`),
-		ComposerOptional: true,
-		IdleLayout: regexp.MustCompile(
-			`(?m)^[ \t]*─{20,}[ \t]*\r?\n[ \t]*\r?\n[ \t]*─{20,}[ \t]*\r?\n[ \t]*(?:~|/)[^\r\n]*\r?\n[ \t]*↑[0-9][^\r\n]*•[ \t]+\S+[ \t]*$`,
-		),
+		Confirmation: regexp.MustCompile(`(?im)copied\s+last\s+agent\s+message\s+to\s+clipboard`),
+		Composer:     regexp.MustCompile(fmt.Sprintf(piEditorPattern, `(?P<text>(?:/[^\n]*?)?)`)),
+		IdleLayout:   regexp.MustCompile(fmt.Sprintf(piEditorPattern, "")),
 	},
 	"qoder": {
 		PreSubmission:       regexp.MustCompile(`(?ims)^\s*[❯›>]\s*/copy\b[^\r\n]*\r?\n(?:.*\r?\n){0,2}\s*(?:[|│❯›>→]\s*)*copy\b[^\r\n]*(?:clipboard|last\s+assistant)`),
@@ -140,7 +142,7 @@ func (p CopyProfile) ConfirmationCounts(content string) (chars, lines int, ok bo
 	}
 	match := matches[len(matches)-1]
 	chars, lines = -1, -1
-	if index := p.Confirmation.SubexpIndex("chars"); index >= 0 && index < len(match) {
+	if index := p.Confirmation.SubexpIndex("chars"); index >= 0 && index < len(match) && match[index] != "" {
 		parsed, err := strconv.Atoi(match[index])
 		if err != nil || parsed < 0 {
 			return 0, 0, false
@@ -182,5 +184,5 @@ func (p CopyProfile) ComposerReady(content string) bool {
 		return false
 	}
 	composer, found := p.ComposerText(clean)
-	return (found && composer == "") || (!found && p.ComposerOptional)
+	return found && composer == ""
 }

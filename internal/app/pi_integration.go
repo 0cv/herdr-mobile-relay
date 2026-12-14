@@ -21,7 +21,7 @@ func (s *Server) recordPiIntegrationFailures(state piintegration.State) {
 }
 
 func (s *Server) refreshPiIntegration() {
-	if !s.cfg.TUI() || s.piIntegration == nil {
+	if s.piIntegration == nil || !s.ownsPiIntegration() {
 		return
 	}
 	s.recordPiIntegrationFailures(s.piIntegration.Refresh())
@@ -55,10 +55,6 @@ func (s *Server) handlePiIntegration(ctx context.Context, client *transport.Clie
 	if changing {
 		reply = s.auditedReply(client, inbound, "")
 	}
-	if changing && !s.cfg.TUI() {
-		reply.fail("Pi integration is only managed by the Herdr TUI relay")
-		return
-	}
 	if s.piIntegration == nil || herdr.CheckDispatch(ctx) != nil {
 		reply.fail("Pi integration is unavailable")
 		return
@@ -68,6 +64,10 @@ func (s *Server) handlePiIntegration(ctx context.Context, client *transport.Clie
 		instance := s.piIntegration.Instance()
 		if inbound.RequestID == "" || instance == "" || inbound.Instance != instance || inbound.Enabled == nil || !piFrameKeysAllowed(inbound) {
 			reply.fail("Pi integration request does not match this relay")
+			return
+		}
+		if !s.ownsPiIntegration() {
+			reply.fail("This relay does not manage Pi integration")
 			return
 		}
 		state = s.piIntegration.Set(*inbound.Enabled)

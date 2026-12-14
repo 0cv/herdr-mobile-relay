@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/0cv/herdr-mobile-relay/internal/agentkind"
 	"github.com/0cv/herdr-mobile-relay/internal/atomicfile"
 )
 
@@ -24,12 +25,13 @@ func sessionDirectory() string {
 	return filepath.Join(home, ".local/state/herdr-mobile-relay/rex-sessions")
 }
 
-func recordPath(block string) string {
+func recordPath(block, agent string) string {
+	kind := agentkind.SessionHook(agent)
 	dir := sessionDirectory()
-	if dir == "" || !ValidBlockID(block) {
+	if kind == "" || dir == "" || !ValidBlockID(block) {
 		return ""
 	}
-	return filepath.Join(dir, strings.TrimPrefix(block, "block:")+".json")
+	return filepath.Join(dir, strings.TrimPrefix(block, "block:")+"."+kind+".json")
 }
 
 type hookRecord struct {
@@ -37,8 +39,8 @@ type hookRecord struct {
 	PID     int    `json:"pid"`
 }
 
-func WriteSessionRecord(block, session string, pid int) error {
-	path := recordPath(block)
+func WriteSessionRecord(block, agent, session string, pid int) error {
+	path := recordPath(block, agent)
 	if path == "" {
 		return errors.New("invalid Rex session record path")
 	}
@@ -46,8 +48,12 @@ func WriteSessionRecord(block, session string, pid int) error {
 	return err
 }
 
-func hookSession(block string, pid int) string {
-	data, err := os.ReadFile(recordPath(block))
+func hookSession(block, agent string, pid int) string {
+	path := recordPath(block, agent)
+	if path == "" {
+		return ""
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
@@ -66,7 +72,8 @@ func cleanSessionRecords(live map[string]bool) {
 	}
 	cutoff := time.Now().Add(-time.Hour)
 	for _, e := range entries {
-		uuid, ok := strings.CutSuffix(e.Name(), ".json")
+		stem, ok := strings.CutSuffix(e.Name(), ".json")
+		uuid, _, _ := strings.Cut(stem, ".")
 		id := "block:" + uuid
 		if !ok || !ValidBlockID(id) || live[id] || !e.Type().IsRegular() {
 			continue
