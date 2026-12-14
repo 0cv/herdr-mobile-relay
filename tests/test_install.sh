@@ -325,6 +325,8 @@ EOF
     printf '{"version":"1.10.0"}\n' > "$INSTALL_ROOT/current/release-manifest.json"
     ALLOW_DOWNGRADE=1 sh "$WORK_DIR/reinstall.sh" 1.9.9
     grep -F '"version": "1.9.9"' "$INSTALL_ROOT/current/release-manifest.json"
+    ALLOW_DOWNGRADE=1 sh "$WORK_DIR/reinstall.sh"
+    grep -F "\"version\": \"$RELEASE_VERSION\"" "$INSTALL_ROOT/current/release-manifest.json"
 )
 
 echo "install shell tests passed"

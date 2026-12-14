@@ -5,6 +5,11 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Without the Herdr TUI, `install.sh` now installs its own release when you
+  don't name a version, so piping it from `curl` into `sh` is enough.
+
 ## [0.30.0] - 2026-12-14
 
 ### Added
