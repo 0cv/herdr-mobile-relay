@@ -5,6 +5,26 @@ QUICKSTART_RELEASE_TOKEN=${GH_TOKEN:-${GITHUB_TOKEN:-}}
 RELAY_UPDATER_TOKEN_FILE=${HERDR_GITHUB_TOKEN_FILE:-}
 export -n QUICKSTART_RELEASE_TOKEN RELAY_UPDATER_TOKEN_FILE
 unset GH_TOKEN GITHUB_TOKEN HERDR_GITHUB_TOKEN_FILE
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --allowed-mail)
+            [ "$#" -ge 2 ] || { echo "✗ --allowed-mail needs a value, such as '*@example.com'." >&2; exit 2; }
+            HERDR_QUICK_TUNNEL_ALLOWED_MAIL="$2"
+            shift 2
+            ;;
+        --allowed-mail=*)
+            HERDR_QUICK_TUNNEL_ALLOWED_MAIL="${1#--allowed-mail=}"
+            shift
+            ;;
+        *)
+            echo "✗ Unknown option: $1" >&2
+            echo "  Usage: start.sh [--allowed-mail '*@example.com']" >&2
+            exit 2
+            ;;
+    esac
+done
+
 echo "🐑 Herdr Mobile Relay quick start"
 echo ""
 

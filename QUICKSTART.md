@@ -57,9 +57,9 @@ Keep the pane open for a foreground Quick Start; Ctrl-C stops its relay. An
 installed background service keeps running. A new temporary tunnel gets a new
 hostname and setup link.
 
-To limit who can open a temporary tunnel, set
-`HERDR_QUICK_TUNNEL_ALLOWED_MAIL='*@example.com'` (addresses or domains,
-comma-separated) before Quick Start. Visitors then enter a one-time PIN emailed
+To limit who can open a temporary tunnel, run `relay/start.sh --allowed-mail
+'*@example.com'` or set `HERDR_QUICK_TUNNEL_ALLOWED_MAIL` (addresses or domains,
+comma-separated) before Quick Start; the flag wins. Visitors then enter a one-time PIN emailed
 to a matching address. It needs `cloudflared` 2026.9.2 or later, and `cloudflared`
 refuses to start if Cloudflare cannot enforce it.
 
