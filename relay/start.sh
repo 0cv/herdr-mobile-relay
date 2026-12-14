@@ -174,7 +174,14 @@ elif [ "${HERDR_DEV_TRANSPORT:-}" = tailscale ]; then
 elif command -v cloudflared >/dev/null 2>&1; then
     echo "▸ Starting Cloudflare tunnel..."
     LOG_FILE="$(mktemp "${TMPDIR:-/tmp}/herdr-cloudflared.XXXXXX")"
-    (unset HERDR_GITHUB_TOKEN_FILE; exec cloudflared tunnel --config /dev/null --url "http://$TUNNEL_TARGET_HOST:$PORT") >"$LOG_FILE" 2>&1 &
+    # cloudflared 2026.9.2+ refuses to start rather than expose an open URL
+    # when it cannot enforce the email restriction.
+    CLOUDFLARED_ACCESS_ARGS=()
+    if [ -n "${HERDR_QUICK_TUNNEL_ALLOWED_MAIL:-}" ]; then
+        CLOUDFLARED_ACCESS_ARGS=(--allowed-mail "$HERDR_QUICK_TUNNEL_ALLOWED_MAIL")
+        echo "  Restricting the tunnel to: $HERDR_QUICK_TUNNEL_ALLOWED_MAIL"
+    fi
+    (unset HERDR_GITHUB_TOKEN_FILE; exec cloudflared tunnel --config /dev/null "${CLOUDFLARED_ACCESS_ARGS[@]+"${CLOUDFLARED_ACCESS_ARGS[@]}"}" --url "http://$TUNNEL_TARGET_HOST:$PORT") >"$LOG_FILE" 2>&1 &
     TUNNEL_PID=$!
 
     URL=""

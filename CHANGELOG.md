@@ -5,6 +5,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Quick Start can restrict its temporary Cloudflare tunnel to an email domain
+  or list of addresses: set `HERDR_QUICK_TUNNEL_ALLOWED_MAIL` (for example
+  `'*@example.com'`) and visitors must enter a one-time PIN sent to a matching
+  address. It needs `cloudflared` 2026.9.2 or later.
+
 ### Changed
 
 - Without the Herdr TUI, `install.sh` now installs its own release when you
