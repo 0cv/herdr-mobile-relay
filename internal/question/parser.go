@@ -124,12 +124,12 @@ func layoutHint(p *pane) bool {
 	if !hasLayout || lastControl < 0 {
 		return false
 	}
-	for _, line := range lines[lastControl+1:] {
+	// A named Claude session's input rule and task panel can end the screen.
+	for _, line := range lines[lastControl+1 : max(claudeLiveEnd(lines), lastControl+1)] {
 		if hasCodexHeader && strings.EqualFold(strings.TrimSpace(line), "esc to interrupt") {
 			continue
 		}
-		// A named Claude session ends its input rule with the name, and its task panel follows.
-		if !claudeTrailingChrome(line) {
+		if line != "" && strings.Trim(line, "─━═_—│| ") != "" {
 			return false
 		}
 	}

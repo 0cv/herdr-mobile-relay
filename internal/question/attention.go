@@ -137,20 +137,8 @@ func Classify(text, agent string) Classification {
 			if command == "" {
 				commandLines := summaryLines
 				if kind == agentkind.Claude {
-					lines := p.trimmed()
-					// A "Bash command" above the latest turn-duration line is from an earlier turn.
-					for i := len(lines) - 1; i > latestCompletedTurnLine(lines)+1; i-- {
-						if lines[i] == "Bash command" && pureRule.MatchString(lines[i-1]) {
-							commandLines = lines[i+1:]
-							// Wrapped menu rows and a named session's rule follow the question.
-							for end, line := range commandLines {
-								if strings.EqualFold(line, "Do you want to proceed?") {
-									commandLines = commandLines[:end]
-									break
-								}
-							}
-							break
-						}
+					if bash := claudeBashCommand(p.trimmed()); bash != nil {
+						commandLines = bash
 					}
 				}
 				command = approvalCommand(commandLines)
@@ -179,6 +167,30 @@ func Classify(text, agent string) Classification {
 		Kind:   AttentionUnknown,
 		Prompt: textutil.Compact(paneSummary(p), 500),
 	}
+}
+
+// claudeBashCommand returns the lines of the latest "Bash command" dialog up to
+// its question, or nil when there is none or it is from an earlier turn.
+func claudeBashCommand(lines []string) []string {
+	for i := len(lines) - 1; i > 0; i-- {
+		if lines[i] != "Bash command" || !pureRule.MatchString(lines[i-1]) {
+			continue
+		}
+		// Wrapped menu rows and a named session's rule follow the question.
+		command, after := lines[i+1:], i+1
+		for end, line := range command {
+			if strings.EqualFold(line, "Do you want to proceed?") {
+				command, after = command[:end], i+1+end
+				break
+			}
+		}
+		// The description above the question can look like a turn-duration line.
+		if latestCompletedTurnLine(lines[after:]) >= 0 {
+			return nil
+		}
+		return command
+	}
+	return nil
 }
 
 func approvalSummaryLines(p *pane, kind string) []string {
@@ -314,7 +326,12 @@ func detectApproval(p *pane, kind string) (approvalDialog, bool) {
 	if !approvalHeader(kind, header) {
 		return approvalDialog{}, false
 	}
-	if newerOutputAfterMenu(menuLines, menuEnd, kind) {
+	tail := menuLines
+	if kind == agentkind.Claude {
+		// A named session's input rule and task panel can end the screen below the dialog.
+		tail = menuLines[:claudeLiveEnd(lines)]
+	}
+	if newerOutputAfterMenu(tail, menuEnd, kind) {
 		return approvalDialog{}, false
 	}
 
@@ -673,9 +690,6 @@ func newerOutputAfterMenu(lines []string, lastMenuLine int, kind string) bool {
 			continue
 		}
 		if kind == agentkind.Qoder && qoderApprovalTailLine(line) {
-			continue
-		}
-		if kind == agentkind.Claude && claudeSessionTail(strings.TrimSpace(line)) {
 			continue
 		}
 		return true

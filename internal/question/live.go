@@ -100,6 +100,8 @@ func beforeRules(lines []string, end int) int {
 	return end
 }
 
+// claudeLiveEnd returns where the content of lines ends: above trailing blank
+// lines and rules, and above a named session's input rule and its task panel.
 func claudeLiveEnd(lines []string) int {
 	end := beforeRules(lines, len(lines))
 	i := end

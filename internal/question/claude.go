@@ -36,27 +36,10 @@ func claudeAskFooter(hint string) bool {
 	return claudeHintRow(hint, "↑/↓ to navigate")
 }
 
-// claudeSessionTail matches what a named Claude session shows below a form:
-// the input rule ending in the session name, and the task panel.
-func claudeSessionTail(line string) bool {
-	return claudeSessionRulePattern.MatchString(line) || claudeTaskCount.MatchString(line) ||
-		claudeTaskItem.MatchString(line) || claudeTaskSummary.MatchString(line)
-}
-
-// claudeTrailingChrome matches a line that may follow the controls at the end
-// of the screen: a blank line, a rule or a named session's tail.
-func claudeTrailingChrome(line string) bool {
-	return strings.Trim(line, "─━═_—│| ") == "" || claudeSessionTail(line)
-}
-
 // claudeAskControls returns the header and key hint lines of a question form
 // that ends the screen, and the hint row, or -1 for both lines.
 func claudeAskControls(lines []string) (int, int, string) {
-	end := len(lines)
-	for end > 0 && claudeTrailingChrome(lines[end-1]) {
-		end--
-	}
-	return claudeAskForm(lines[:end])
+	return claudeAskForm(lines[:claudeLiveEnd(lines)])
 }
 
 // claudeAskForm is claudeAskControls for lines whose trailing chrome is already cut.

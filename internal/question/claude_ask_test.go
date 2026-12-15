@@ -389,11 +389,52 @@ func TestClaudeReviewNumberedAnswerLine(t *testing.T) {
 	}
 }
 
-// A line of output below a form is read as the form having ended.
-func TestClaudeAskLiveOutputBelowForm(t *testing.T) {
-	frame := attentionFixture(t, "claude-ask-single-question.ansi") + "\n✔ Deployment complete"
-	if got, reliable := ClassifyLive(frame, "claude"); !reliable || got.Kind != "" {
-		t.Fatalf("ClassifyLive = %+v (reliable=%t)", got.Interaction, reliable)
+// Below a form or an approval, a named session's input rule and task panel
+// may end the screen. A line of output there, also one shaped like a task
+// row, is newer output: the form or approval has ended.
+func TestClaudeOutputBelowControls(t *testing.T) {
+	approval := strings.Join([]string{strings.Repeat("─", 40), " Bash command", "", "   make deploy", "",
+		" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend"}, "\n")
+	ask := attentionFixture(t, "claude-ask-single-question.ansi")
+	older := attentionFixture(t, "claude-single-question.ansi")
+	panel := "\n" + strings.Repeat("─", 30) + " deploy ─\n\n  3 tasks (1 done, 1 in progress, 1 open)\n" +
+		"  ✔ Build\n  ◼ Deploy\n  ◻ Verify"
+	output := "\n✔ Deployment complete"
+	for _, tc := range []struct {
+		name, frame string
+		want        AttentionKind
+	}{
+		{"approval in a named session", approval + panel, AttentionApproval},
+		{"approval with output", approval + output, AttentionUnknown},
+		{"approval with output above the panel", approval + output + panel, AttentionUnknown},
+		{"form in a named session", ask + panel, AttentionQuestion},
+		{"form with output", ask + output, AttentionUnknown},
+		{"older form in a named session", older + panel, AttentionQuestion},
+		{"older form with output", older + output, AttentionUnknown},
+	} {
+		if got := Classify(tc.frame, "claude"); got.Kind != tc.want {
+			t.Errorf("%s: Classify = %+v", tc.name, got)
+		}
+		wantLive := tc.want
+		if wantLive == AttentionUnknown {
+			wantLive = ""
+		}
+		if got, reliable := ClassifyLive(tc.frame, "claude"); !reliable || got.Kind != wantLive {
+			t.Errorf("%s: ClassifyLive = %+v (reliable=%t)", tc.name, got, reliable)
+		}
+	}
+}
+
+// A Bash command description that reads like a turn-duration line does not
+// hide the command of the current approval.
+func TestClaudeBashDescriptionLikeTurnDuration(t *testing.T) {
+	fixture := attentionFixture(t, "claude-named-session-approval.ansi")
+	frame := strings.Replace(fixture, "Create empty file approval-test.txt", "Waiting for 5s before creating approval-test.txt", 1)
+	if frame == fixture {
+		t.Fatal("the fixture has no description line to replace")
+	}
+	if got := Classify(frame, "claude"); got.Kind != AttentionApproval || got.Command != "touch approval-test.txt" {
+		t.Fatalf("Classify = %+v", got)
 	}
 }
 
