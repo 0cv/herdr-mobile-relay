@@ -389,16 +389,17 @@ func TestClaudeReviewNumberedAnswerLine(t *testing.T) {
 	}
 }
 
-// Below a form or an approval, a named session's input rule and task panel
-// may end the screen. A line of output there, also one shaped like a task
-// row, is newer output: the form or approval has ended.
+// Below a form or an approval, a named session's input rule and the task
+// panel may end the screen. A line of output there, also one shaped like a
+// task row, is newer output: the form or approval has ended.
 func TestClaudeOutputBelowControls(t *testing.T) {
 	approval := strings.Join([]string{strings.Repeat("─", 40), " Bash command", "", "   make deploy", "",
 		" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend"}, "\n")
 	ask := attentionFixture(t, "claude-ask-single-question.ansi")
 	older := attentionFixture(t, "claude-single-question.ansi")
-	panel := "\n" + strings.Repeat("─", 30) + " deploy ─\n\n  3 tasks (1 done, 1 in progress, 1 open)\n" +
-		"  ✔ Build\n  ◼ Deploy\n  ◻ Verify"
+	tasks := "\n\n  3 tasks (1 done, 1 in progress, 1 open)\n  ✔ Build\n  ◼ Deploy\n  ◻ Verify"
+	panel := "\n" + strings.Repeat("─", 30) + " deploy ─" + tasks
+	ruledTasks := "\n" + strings.Repeat("─", 40) + tasks
 	output := "\n✔ Deployment complete"
 	for _, tc := range []struct {
 		name, frame string
@@ -407,10 +408,17 @@ func TestClaudeOutputBelowControls(t *testing.T) {
 		{"approval in a named session", approval + panel, AttentionApproval},
 		{"approval with output", approval + output, AttentionUnknown},
 		{"approval with output above the panel", approval + output + panel, AttentionUnknown},
+		{"approval above tasks", approval + tasks, AttentionApproval},
+		{"approval above a rule and tasks", approval + ruledTasks, AttentionApproval},
+		{"approval with output above tasks", approval + output + tasks, AttentionUnknown},
 		{"form in a named session", ask + panel, AttentionQuestion},
 		{"form with output", ask + output, AttentionUnknown},
+		{"form above tasks", ask + tasks, AttentionQuestion},
+		{"form above a rule and tasks", ask + ruledTasks, AttentionQuestion},
 		{"older form in a named session", older + panel, AttentionQuestion},
 		{"older form with output", older + output, AttentionUnknown},
+		{"older form above tasks", older + tasks, AttentionQuestion},
+		{"older form above a rule and tasks", older + ruledTasks, AttentionQuestion},
 	} {
 		if got := Classify(tc.frame, "claude"); got.Kind != tc.want {
 			t.Errorf("%s: Classify = %+v", tc.name, got)

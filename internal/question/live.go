@@ -101,7 +101,7 @@ func beforeRules(lines []string, end int) int {
 }
 
 // claudeLiveEnd returns where the content of lines ends: above trailing blank
-// lines and rules, and above a named session's input rule and its task panel.
+// lines and rules, a named session's input rule, and the task panel.
 func claudeLiveEnd(lines []string) int {
 	end := beforeRules(lines, len(lines))
 	i := end
@@ -113,10 +113,11 @@ func claudeLiveEnd(lines []string) int {
 		i--
 	}
 	if i < itemsEnd && i > 0 && claudeTaskCount.MatchString(lines[i-1]) {
-		i = beforeBlanks(lines, i-1)
+		i = beforeRules(lines, i-1)
 		if i > 0 && claudeSessionRulePattern.MatchString(lines[i-1]) {
 			return beforeBlanks(lines, i-1)
 		}
+		return i
 	}
 	if end > 0 && claudeSessionRulePattern.MatchString(lines[end-1]) {
 		return beforeBlanks(lines, end-1)

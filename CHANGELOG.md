@@ -16,7 +16,8 @@ project follows [Semantic Versioning](https://semver.org/).
   their layout, and the relay stopped recognizing single and multiple choice
   questions, forms with several questions and their review page, also when
   Herdr shows the agent as idle or done. Permission prompts in a named Claude
-  session (`--name` or `/rename`) now show their options too.
+  session (`--name` or `/rename`) or above the task list now show their
+  options too.
 
 ## [0.30.0] - 2026-12-14
 
