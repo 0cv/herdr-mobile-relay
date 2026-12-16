@@ -6,7 +6,7 @@ Control agents from the [Herdr](https://herdr.dev) TUI, herdr-app or herdr-core
 from your phone. Each Linux or macOS computer runs its own relay; the phone
 connects to them and merges every agent into one installable web app.
 
-**Current version:** [`0.30.0`](https://github.com/0cv/herdr-mobile-relay/releases/tag/v0.30.0) · [Changelog](CHANGELOG.md)
+**Current version:** [`0.30.1`](https://github.com/0cv/herdr-mobile-relay/releases/tag/v0.30.1) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > Native Windows is not supported. WSL2 may work but is not tested.
@@ -104,7 +104,7 @@ If you use the Herdr TUI, the setup menu above sets up the TUI relay, the core
 relay, or both, and each QR says which computer it adds. Without the TUI, run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v0.30.0/install.sh | sh -s 0.30.0
+curl -fsSL https://raw.githubusercontent.com/0cv/herdr-mobile-relay/v0.30.1/install.sh | sh -s 0.30.1
 ```
 
 It downloads and verifies the release bundle and prints the command that opens

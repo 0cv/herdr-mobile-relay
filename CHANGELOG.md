@@ -5,6 +5,8 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-16
+
 ### Changed
 
 - Without the Herdr TUI, `install.sh` now installs its own release when you
@@ -2317,7 +2319,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.1...HEAD
+[0.30.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.4...v0.30.0
 [0.29.4]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.3...v0.29.4
 [0.29.3]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...v0.29.3

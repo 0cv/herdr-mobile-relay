@@ -9,7 +9,7 @@ unset GH_TOKEN GITHUB_TOKEN
 
 REPO=${HERDR_RELEASE_REPOSITORY:-0cv/herdr-mobile-relay}
 BINARY=herdr-mobile-relay
-RELEASE_VERSION=0.30.0
+RELEASE_VERSION=0.30.1
 
 info() { printf '==> %s\n' "$1" >&2; }
 fatal() { printf 'error: %s\n' "$1" >&2; exit 1; }
