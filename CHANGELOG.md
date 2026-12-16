@@ -5,6 +5,22 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-16
+
+### Changed
+
+- Without the Herdr TUI, `install.sh` now installs its own release when you
+  don't name a version, so piping it from `curl` into `sh` is enough.
+
+### Fixed
+
+- The phone shows Claude Code questions again. Claude Code 2.1.339 changed
+  their layout, and the relay stopped recognizing single and multiple choice
+  questions, forms with several questions and their review page, also when
+  Herdr shows the agent as idle or done. Permission prompts in a named Claude
+  session (`--name` or `/rename`) or above the task list now show their
+  options too.
+
 ## [0.30.0] - 2026-12-14
 
 ### Added
@@ -2303,7 +2319,8 @@ Version 0.22.5 was withdrawn; this release skips its version and asset generatio
 - Release pane-size leases when their WebSocket owner disappears, preventing a
   laptop terminal from remaining narrowed.
 
-[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.1...HEAD
+[0.30.1]: https://github.com/0cv/herdr-mobile-relay/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.4...v0.30.0
 [0.29.4]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.3...v0.29.4
 [0.29.3]: https://github.com/0cv/herdr-mobile-relay/compare/v0.29.2...v0.29.3

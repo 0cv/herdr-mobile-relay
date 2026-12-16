@@ -9,6 +9,7 @@ unset GH_TOKEN GITHUB_TOKEN
 
 REPO=${HERDR_RELEASE_REPOSITORY:-0cv/herdr-mobile-relay}
 BINARY=herdr-mobile-relay
+RELEASE_VERSION=0.30.1
 
 info() { printf '==> %s\n' "$1" >&2; }
 fatal() { printf 'error: %s\n' "$1" >&2; exit 1; }
@@ -335,8 +336,7 @@ main() {
     command -v awk >/dev/null 2>&1 || fatal "awk is required"
     command -v find >/dev/null 2>&1 || fatal "find is required"
 
-    version=${VERSION:-${1:-}}
-    [ -n "$version" ] || fatal "an exact VERSION is required; unpinned latest installs are refused"
+    version=${VERSION:-${1:-$RELEASE_VERSION}}
     version=${version#v}
     case "$version" in
         *[!0-9.]*|.*|*..*|*.) fatal "VERSION must use MAJOR.MINOR.PATCH" ;;

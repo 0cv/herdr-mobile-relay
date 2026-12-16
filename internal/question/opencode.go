@@ -29,7 +29,7 @@ func parseOpenCode(p *pane) *Interaction {
 	}
 
 	rows := lastRun(scanRows(lines, 0, footerIndex, rowScan{
-		checkboxes:   true,
+		checkbox:     checkboxPattern,
 		restartAtOne: true,
 		endRunOnGap:  true,
 	}))

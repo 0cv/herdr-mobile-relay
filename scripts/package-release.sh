@@ -27,6 +27,11 @@ SOURCE_VERSION=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' "$REPO_DIR/herdr-plug
     echo "requested release version $VERSION does not match herdr-plugin.toml $SOURCE_VERSION" >&2
     exit 1
 }
+INSTALLER_VERSION=$(sed -n 's/^RELEASE_VERSION=\([0-9.]*\)$/\1/p' "$REPO_DIR/install.sh")
+[ "$VERSION" = "$INSTALLER_VERSION" ] || {
+    echo "requested release version $VERSION does not match install.sh $INSTALLER_VERSION" >&2
+    exit 1
+}
 
 command -v go >/dev/null 2>&1 || {
     echo "go is required on the release builder" >&2
