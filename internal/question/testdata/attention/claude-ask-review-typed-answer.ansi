@@ -1,0 +1,78 @@
+
+[0m[38;5;9m ▐[0m[38;5;9m[48;5;0m▛███▛█   [0m[1mClaude Code [0m[2m[38;5;7mv2.1.346[0m
+[0m[38;5;9m▝▜[0m[38;5;9m[48;5;0m█████[0m[38;5;9m█▀  [0m[2m[38;5;7mHaiku 5.5 · API Usage Billing[0m
+[0m[38;5;9m ▝▝   ▝▝   [0m[2m[38;5;7m~/projects/notes-app/documents/drafts/2026/december/notes--[0m
+
+
+[0m[38;5;7m[48;5;8m❯ [0m[38;5;15m[48;5;8mCall the AskUserQuestion tool exactly once, with exactly one question. header: [0m[48;5;8m         [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8m'Checks'. question: 'Which checks should I run?'. multiSelect: true. options: 1) label [0m[48;5;8m [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8m'Unit tests', description 'Fast package tests'; 2) label 'Lint', description 'Static [0m[48;5;8m   [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8mchecks'; 3) label 'Browser tests', description 'Slow end-to-end run'. Do not run any [0m[48;5;8m   [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8mother tool.[0m[48;5;8m                                                                             [0m
+
+  [0m[2m[38;5;7mThought for [0m[1m[38;5;7m2s[0m[2m[38;5;7m [0m
+
+[0m[38;5;7m● [0mDeclined to answer Claude's questions:
+[0m[2m[38;5;7m  ⎿  [0m[38;5;7m· Which checks should I run? (Unit tests / Lint / Browser tests)[0m
+
+[0m[38;5;7m[48;5;8m❯ [0m[38;5;15m[48;5;8mCall the AskUserQuestion tool exactly once, with exactly two questions. Question 1: [0m[48;5;8m    [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8mheader 'Name', question 'What should the project be called?', multiSelect false, [0m[48;5;8m       [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8moptions: 'notes' (description 'Short and plain'), 'journal' (description 'Dated [0m[48;5;8m        [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8mentries'). Question 2: header 'Extras', question 'Which extras do you want?', [0m[48;5;8m          [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8mmultiSelect true, options: 'Tags' (description 'Label entries'), 'Search' (description [0m[48;5;8m [0m
+[0m[48;5;8m  [0m[38;5;15m[48;5;8m'Full text search'). Do not run any other tool.[0m[48;5;8m                                         [0m
+
+  [0m[2m[38;5;7mThought for [0m[1m[38;5;7m1s[0m[2m[38;5;7m [0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+  [0m[1mAsk[0m  Name ✔   Extras ✔  [0m[1m[7m Submit [0m
+
+  [0m[1mName: [0m   my typed name
+  [0m[1mExtras:[0m  Tags
+           
+  [0m[38;5;12m❯ [0m[2m[38;5;7m1. [0m[38;5;12mSubmit answers[0m
+    [0m[2m[38;5;7m2. [0mCancel
+   
+  [0m[2m[38;5;7m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[0m
