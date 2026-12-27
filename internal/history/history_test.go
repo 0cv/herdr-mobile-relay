@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 func TestTailOverlapAppend(t *testing.T) {
@@ -166,6 +167,25 @@ func TestMaxLinesTrimming(t *testing.T) {
 
 	if len(state.History) > MaxLines {
 		t.Errorf("history len = %d, exceeds max %d", len(state.History), MaxLines)
+	}
+}
+
+// A stored line must not share memory with the capture it came from: one such line keeps the whole capture.
+func TestStoredLinesDoNotKeepTheCapture(t *testing.T) {
+	m := NewManager(t.TempDir())
+	capture := strings.Join([]string{"one", "two", "three", "f1", "f2", "f3", "f4", "f5", "f6"}, "\n")
+	m.Merge("p1", capture)
+
+	start := uintptr(unsafe.Pointer(unsafe.StringData(capture)))
+	state := m.states["p1"]
+	if len(state.History) != 3 || len(state.Footer) != FooterLines {
+		t.Fatalf("history = %q, footer = %q", state.History, state.Footer)
+	}
+	for _, line := range append(append([]string{}, state.History...), state.Footer...) {
+		at := uintptr(unsafe.Pointer(unsafe.StringData(line)))
+		if at >= start && at < start+uintptr(len(capture)) {
+			t.Errorf("line %q shares memory with the capture", line)
+		}
 	}
 }
 
