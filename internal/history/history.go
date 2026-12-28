@@ -73,6 +73,12 @@ func (m *Manager) merge(paneID string, rawContent string, limit int) (string, bo
 		return joinContent(state, limit)
 	}
 	state.LastHash = hash
+	// Lines from strings.Split share the memory of the whole capture, so one stored line would keep it all.
+	for _, lines := range [][]string{body, footer} {
+		for i := range lines {
+			lines[i] = strings.Clone(lines[i])
+		}
+	}
 	state.Footer = footer
 
 	normalized := normalizeLines(body)

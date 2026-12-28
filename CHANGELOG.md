@@ -5,6 +5,10 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The relay's memory no longer grows by hundreds of megabytes while agents work: a line kept in a pane's history held the whole screen capture it came from.
+
 ## [0.30.1] - 2026-12-16
 
 ### Changed
