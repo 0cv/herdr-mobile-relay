@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"encoding/binary"
 	"fmt"
@@ -292,13 +293,13 @@ func TestEnrichActivityResponsesReturnsNewestReplyAtOrBeforeActivityPerProvider(
 		t.Run(test.name, func(t *testing.T) {
 			server, agent := latestReplyServer(t, test)
 			extract := func(at time.Time) string {
-				entries := server.enrichActivityResponses([]activity.Entry{{
+				entries := server.enrichActivityResponses(context.Background(), []activity.Entry{{
 					Kind: "finished", PaneID: agent.PaneID, Agent: agent.Agent, Session: agent.SessionID,
 					Timestamp: activity.MilliTimestamp(at.UnixMilli()),
 				}})
 				return entries[0].Extract
 			}
-			untimed := server.enrichActivityResponses([]activity.Entry{{
+			untimed := server.enrichActivityResponses(context.Background(), []activity.Entry{{
 				Kind: "finished", PaneID: agent.PaneID, Agent: agent.Agent, Session: agent.SessionID,
 			}})
 			if untimed[0].Extract != newerReply {

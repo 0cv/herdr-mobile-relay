@@ -88,7 +88,7 @@ func TestCaptureFinishedPanePrefersConversationResponse(t *testing.T) {
 		ID: "old-finished", Timestamp: activity.MilliTimestamp(time.Date(2026, time.August, 16, 14, 24, 46, 0, time.UTC).UnixMilli()),
 		Kind: "finished", Status: "completed", Agent: "omp", PaneID: "pane-1", Session: "Old title",
 	}}
-	backfilled := s.recentActivities(1)
+	backfilled := s.recentActivities(context.Background(), 1)
 	if len(backfilled) != 1 || backfilled[0].Extract != want {
 		t.Fatalf("backfilled activity = %#v, want full conversation response", backfilled)
 	}

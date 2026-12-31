@@ -115,11 +115,10 @@ func (s *Server) sendConnectionSnapshot(client *transport.ClientConn) {
 		"type":       "workspaces",
 		"workspaces": committed.workspaces,
 	})
-	s.hub.Send(client, map[string]any{
-		"type":       "activity_history",
-		"activities": s.recentActivities(500),
-	})
+	activities := limitActivityExtracts(s.committedActivities(500))
+	s.hub.Send(client, activityHistoryMessage(activities))
 	s.hub.Send(client, inventoryStatusMessage(inventory))
+	s.startActivityReplies(client, activities)
 }
 
 func (s *Server) requestAgentRefresh(client *transport.ClientConn) {

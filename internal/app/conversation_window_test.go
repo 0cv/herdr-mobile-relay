@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,7 +32,7 @@ func claudeWindowServer(t *testing.T, rows []map[string]any) (*Server, *coordina
 }
 
 func extractAt(server *Server, agent *coordinator.AgentState, at time.Time) string {
-	entries := server.enrichActivityResponses([]activity.Entry{{
+	entries := server.enrichActivityResponses(context.Background(), []activity.Entry{{
 		Kind: "finished", PaneID: agent.PaneID, Agent: agent.Agent, Session: agent.SessionID,
 		Timestamp: activity.MilliTimestamp(at.UnixMilli()),
 	}})

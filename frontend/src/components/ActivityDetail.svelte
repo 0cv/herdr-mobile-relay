@@ -78,7 +78,7 @@
         </Button>
         <pre>{activity.extract}</pre>
       {:else}
-        <p class="empty-state">No {extractLabel} was captured for this event.</p>
+        <p class="empty-state">No {extractLabel} is available for this event.</p>
       {/if}
     </section>
   {/if}

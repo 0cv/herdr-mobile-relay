@@ -223,10 +223,7 @@ func (s *Server) handleGetActivity(client *transport.ClientConn, inbound protoco
 	if limit < 1 || limit > 500 {
 		limit = 500
 	}
-	s.hub.Send(client, map[string]any{
-		"type":       "activity_history",
-		"activities": s.recentActivities(limit),
-	})
+	s.sendActivityReplies(client, limit, s.recentActivities(client.Context(), limit))
 }
 
 func (s *Server) handleQRCode(client *transport.ClientConn, inbound protocol.Inbound, action string) {

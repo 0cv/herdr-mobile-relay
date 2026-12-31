@@ -342,6 +342,9 @@ func (s *Server) broadcastCommitted(message any) {
 			s.activityMu.Lock()
 			s.activityView = append(s.activityView, entry)
 			if len(s.activityView) > 500 {
+				for _, dropped := range s.activityView[:len(s.activityView)-500] {
+					delete(s.activityReplies, dropped.ID)
+				}
 				s.activityView = append([]activity.Entry(nil), s.activityView[len(s.activityView)-500:]...)
 			}
 			s.activityMu.Unlock()
@@ -360,6 +363,7 @@ func (s *Server) broadcastCommitted(message any) {
 		s.hub.BroadcastPrepared(message, func() {
 			s.activityMu.Lock()
 			s.activityView = append([]activity.Entry(nil), entries...)
+			clear(s.activityReplies)
 			s.activityMu.Unlock()
 		})
 	default:
@@ -380,10 +384,7 @@ func cloneAgents(agents []*coordinator.AgentState) []*coordinator.AgentState {
 
 func mergeAgentSnapshot(current, incoming []*coordinator.AgentState) []*coordinator.AgentState {
 	merged := cloneAgents(incoming)
-	currentByPane := make(map[string]*coordinator.AgentState, len(current))
-	for _, agent := range current {
-		currentByPane[agent.PaneID] = agent
-	}
+	currentByPane := agentsByPane(current)
 	for index, agent := range merged {
 		if existing := currentByPane[agent.PaneID]; existing != nil &&
 			agent.StateRevision < existing.StateRevision {

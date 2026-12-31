@@ -33,7 +33,7 @@ func TestActivityBackfillKeepsHistoricalSessionCwdEmpty(t *testing.T) {
 		Session:   sessionID,
 	}}
 
-	backfilled := s.recentActivities(1)
+	backfilled := s.recentActivities(context.Background(), 1)
 	if len(backfilled) != 1 || backfilled[0].Extract != "historical answer" {
 		t.Fatalf("historical activity = %#v, want response located without current pane cwd", backfilled)
 	}
@@ -58,7 +58,7 @@ func TestActivityBackfillUsesLiveForegroundProject(t *testing.T) {
 		ID: "live-finished", Kind: "finished", Status: "completed", Agent: "claude", PaneID: "pane-1", Session: sessionID,
 	}}
 
-	backfilled := s.recentActivities(1)
+	backfilled := s.recentActivities(context.Background(), 1)
 	if len(backfilled) != 1 || backfilled[0].Extract != "foreground answer" {
 		t.Fatalf("live foreground activity = %#v, want foreground response", backfilled)
 	}
@@ -73,12 +73,12 @@ func TestCommittedActivityViewTracksLiveCommitAndClear(t *testing.T) {
 	})
 	entry := activity.NewEntry("prompt", "sent", "hello", "pane-1", "", "", "request-1")
 	s.broadcastCommitted(map[string]any{"type": "activity", "activity": entry})
-	recent := s.recentActivities(500)
+	recent := s.recentActivities(context.Background(), 500)
 	if len(recent) != 1 || recent[0].ID != entry.ID {
 		t.Fatalf("committed view = %+v", recent)
 	}
 	s.broadcastCommitted(map[string]any{"type": "activity_history", "activities": []activity.Entry{}})
-	if recent := s.recentActivities(500); len(recent) != 0 {
+	if recent := s.recentActivities(context.Background(), 500); len(recent) != 0 {
 		t.Fatalf("cleared view = %+v", recent)
 	}
 }

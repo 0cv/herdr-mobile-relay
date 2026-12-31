@@ -193,12 +193,12 @@ func TestKimiE2dReportedContentPolicy(t *testing.T) {
 	if got := server.captureFinishedPane(t.Context(), agent.PaneID, agent.Agent, agent.Cwd, agent.SessionID, projectContextForAgent(agent)); got != "Seed answer" {
 		t.Fatalf("reported-ID completion changed: %q", got)
 	}
-	entries := server.enrichActivityResponses([]activity.Entry{{Kind: "finished", PaneID: agent.PaneID, Agent: "kimi", Session: agent.SessionID}})
+	entries := server.enrichActivityResponses(context.Background(), []activity.Entry{{Kind: "finished", PaneID: agent.PaneID, Agent: "kimi", Session: agent.SessionID}})
 	if entries[0].Extract != "Seed answer" {
 		t.Fatal("reported-ID activity changed")
 	}
 	server.state.CommitInventory(nil, server.state.RevisionCounter())
-	entries = server.enrichActivityResponses([]activity.Entry{{Kind: "finished", PaneID: agent.PaneID, Agent: "kimi", Session: agent.SessionID, Extract: "captured extract"}})
+	entries = server.enrichActivityResponses(context.Background(), []activity.Entry{{Kind: "finished", PaneID: agent.PaneID, Agent: "kimi", Session: agent.SessionID, Extract: "captured extract"}})
 	if entries[0].Extract != "captured extract" {
 		t.Fatal("ownerless activity was re-resolved by ID")
 	}
@@ -212,7 +212,7 @@ func TestKimiE2dContentCallers(t *testing.T) {
 				if caller == "completion" {
 					return server.captureFinishedPane(t.Context(), agent.PaneID, agent.Agent, agent.Cwd, agent.SessionID, projectContextForAgent(agent))
 				}
-				entries := server.enrichActivityResponses([]activity.Entry{{Kind: "finished", PaneID: agent.PaneID, Agent: "kimi", Session: agent.SessionID}})
+				entries := server.enrichActivityResponses(context.Background(), []activity.Entry{{Kind: "finished", PaneID: agent.PaneID, Agent: "kimi", Session: agent.SessionID}})
 				return entries[0].Extract
 			}
 			if got := read(); got != "SELECTED_ROOT_ANSWER" {
