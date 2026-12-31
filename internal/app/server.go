@@ -120,6 +120,9 @@ type Server struct {
 
 	activityMu   sync.RWMutex
 	activityView []activity.Entry
+	// Settled transcript replies of activityView entries by ID.
+	activityReplies map[string]activityReply
+	activityReadMu  sync.Mutex
 
 	stateViewMu   sync.RWMutex
 	agentView     []*coordinator.AgentState
@@ -260,6 +263,7 @@ func New(cfg *config.Config, version, revision string, logger *slog.Logger) *Ser
 		state:               state,
 		hub:                 hub,
 		transitionBroadcast: hub,
+		activityReplies:     make(map[string]activityReply),
 		poller:              poller,
 		clipboardRead:       clipboardRead,
 		clipboardWrite:      clipboard.Write,

@@ -5,6 +5,15 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The phone connects right away when many agents have finished work. The relay
+  read the replies for the Activity list from long conversation logs before it
+  completed the connection, so the phone could give up and try again, and other
+  updates and notifications waited. Replies the relay hasn't read yet now follow
+  shortly after the connection. A very long Activity list leaves out the text of
+  its oldest entries, to stay small enough to send.
+
 ## [0.30.1] - 2026-12-16
 
 ### Changed

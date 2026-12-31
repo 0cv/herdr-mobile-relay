@@ -124,3 +124,31 @@ func TestAgentUpdatesNeverCoalesce(t *testing.T) {
 		t.Fatalf("buffer length = %d, want both agent_update messages", buf.Len())
 	}
 }
+
+func TestWaitingActivityHistoryIsReplacedByANewerOne(t *testing.T) {
+	buf := newSendBuffer(4, 1<<20)
+	push := func(message map[string]any) pushResult {
+		data, kind, replaceable, err := encodeMessage(message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return buf.pushTyped(data, kind, replaceable)
+	}
+	history := func(ids ...string) map[string]any {
+		return map[string]any{"type": "activity_history", "activities": ids}
+	}
+	if got := push(history("a")); got != pushQueued {
+		t.Fatalf("first list = %v, want queued", got)
+	}
+	if got := push(history("a", "b")); got != pushCoalesced {
+		t.Fatalf("newer list = %v, want it to replace the first", got)
+	}
+	push(map[string]any{"type": "activity"})
+	if got := push(history("a", "b", "c")); got != pushQueued {
+		t.Fatalf("list after an activity = %v, want queued", got)
+	}
+	data, _ := buf.Pop()
+	if want := `{"activities":["a","b"],"type":"activity_history"}`; string(data) != want {
+		t.Fatalf("first message = %s, want %s", data, want)
+	}
+}

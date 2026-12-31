@@ -376,12 +376,16 @@ func (h *Hub) Send(client *ClientConn, message any) bool {
 		return false
 	}
 	if !h.push(client, data, kind, replaceable) {
-		client.logger.Warn("send buffer full, evicting client")
-		h.slowClientEvictions.Add(1)
-		h.removeClient(client)
+		h.evictSlowClient(client)
 		return false
 	}
 	return true
+}
+
+func (h *Hub) evictSlowClient(client *ClientConn) {
+	client.logger.Warn("send buffer full, evicting client")
+	h.slowClientEvictions.Add(1)
+	h.removeClient(client)
 }
 
 func (h *Hub) SendByID(clientID string, message any) bool {
@@ -517,8 +521,7 @@ func (h *Hub) pushPrepared(clients []*ClientConn, messages []preparedMessage) {
 	for _, client := range clients {
 		for _, message := range messages {
 			if !h.push(client, message.data, message.kind, message.replaceable) {
-				h.slowClientEvictions.Add(1)
-				h.removeClient(client)
+				h.evictSlowClient(client)
 				break
 			}
 		}
@@ -548,7 +551,7 @@ func encodeMessage(message any) ([]byte, string, bool, error) {
 	}
 	kind := messageType(data)
 	replaceable := kind == "agents" || kind == "inventory_status" || kind == "update_status" ||
-		kind == "app_deploy_status" || kind == "herdr_status"
+		kind == "app_deploy_status" || kind == "herdr_status" || kind == "activity_history"
 	return data, kind, replaceable, nil
 }
 
